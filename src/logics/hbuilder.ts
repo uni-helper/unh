@@ -1,4 +1,5 @@
 import type { Buffer } from 'node:buffer'
+import type { HBuilderDevOutputProcessor } from './terminal'
 import type { UniHelperConfig } from '@/config/types'
 import type { Platform } from '@/constants'
 import fs from 'node:fs'
@@ -9,6 +10,7 @@ import { spawn } from 'cross-spawn'
 import { isMacOS, isWindows } from 'std-env'
 import { TERMINAL_DEV_FLAG } from '@/constants/terminal'
 import { findSoftwareInstallLocation } from '@/libs/devtools/utils/findSoftware'
+import { createHBuilderDevOutputProcessor } from './terminal'
 
 export type HBuilderCommand = 'dev' | 'build'
 
@@ -72,6 +74,54 @@ function stripModeArgs(args: string[]): string[] {
 }
 
 /**
+ * HBuilder V CLI 自动探测浏览器的位置，顺序与 HBuilder V 的优先级一致
+ */
+function getHBuilderBrowserCandidates(): Array<{ browser: string, path: string }> {
+  if (isMacOS) {
+    return [
+      { browser: 'Chrome', path: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' },
+      { browser: 'Edge', path: '/Applications/Microsoft Edge.app' },
+      { browser: 'Firefox', path: '/Applications/Firefox.app' },
+      { browser: 'Safari', path: '/Applications/Safari.app' },
+    ]
+  }
+
+  if (isWindows) {
+    const programFiles = process.env.PROGRAMFILES || 'C:\\Program Files'
+    const programFilesX86 = process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)'
+    const localAppData = process.env.LOCALAPPDATA
+    const candidates = [
+      { browser: 'Chrome', path: nodePath.win32.join(programFiles, 'Google', 'Chrome', 'Application', 'chrome.exe') },
+      { browser: 'Chrome', path: nodePath.win32.join(programFilesX86, 'Google', 'Chrome', 'Application', 'chrome.exe') },
+      { browser: 'Edge', path: nodePath.win32.join(programFiles, 'Microsoft', 'Edge', 'Application', 'msedge.exe') },
+      { browser: 'Edge', path: nodePath.win32.join(programFilesX86, 'Microsoft', 'Edge', 'Application', 'msedge.exe') },
+      { browser: 'Firefox', path: nodePath.win32.join(programFiles, 'Mozilla Firefox', 'firefox.exe') },
+    ]
+    if (localAppData) {
+      candidates.unshift({ browser: 'Chrome', path: nodePath.win32.join(localAppData, 'Google', 'Chrome', 'Application', 'chrome.exe') })
+    }
+    return candidates
+  }
+
+  return []
+}
+
+/**
+ * 解析 HBuilder V 可用的默认浏览器
+ *
+ * HBuilder V CLI 模式不支持内置浏览器，未传 --browser 时会回退到 Chrome，
+ * 没装 Chrome 就会提示未检测到浏览器。这里按 HBuilder V 能识别的浏览器自动挑一个，
+ * 避免必须安装 Chrome 或手动配置 browsers.config.Chrome.path。
+ */
+function resolveDefaultHBuilderBrowser(): string | undefined {
+  return getHBuilderBrowserCandidates().find(candidate => fs.existsSync(candidate.path))?.browser
+}
+
+function hasBrowserArg(args: string[]): boolean {
+  return args.some(arg => arg === '--browser' || arg.startsWith('--browser='))
+}
+
+/**
  * 组装 HBuilder V CLI 的 argv（不含可执行文件），直接以数组形式交给子进程
  */
 export function composeHBuilderArgs(
@@ -87,7 +137,14 @@ export function composeHBuilderArgs(
     if (hbuilderPlatform !== 'web' && hbuilderPlatform !== 'mp-weixin' && !UNI_APP_X_APP_PLATFORMS.includes(hbuilderPlatform)) {
       throw new Error(`uni-app x 不支持平台 ${platform}，dev 支持的平台：${supportedPlatformsHint('dev')}`)
     }
-    return ['launch', hbuilderPlatform, '--project', projectPath, ...extraArgs]
+    const browserArgs: string[] = []
+    if (hbuilderPlatform === 'web' && !hasBrowserArg(extraArgs)) {
+      const browser = resolveDefaultHBuilderBrowser()
+      if (browser) {
+        browserArgs.push('--browser', browser)
+      }
+    }
+    return ['launch', hbuilderPlatform, '--project', projectPath, ...browserArgs, ...extraArgs]
   }
 
   if (platform === 'h5') {
@@ -176,6 +233,10 @@ export function resolveHBuilderCliPath(hbuilder?: UniHelperConfig['hbuilder']): 
 interface HBuilderSpawnOptions {
   cwd: string
   stdio: 'inherit' | 'pipe'
+  /** 是否把子进程输出转发到当前终端，默认 true */
+  forwardOutput?: boolean
+  /** 逐行处理 stdout 后再转发（仅在 pipe 且转发时生效） */
+  stdoutProcessor?: HBuilderDevOutputProcessor
   onStdoutChunk?: (chunk: string) => void
 }
 
@@ -188,7 +249,7 @@ interface HBuilderSpawnResult {
 }
 
 function spawnHBuilder(cliPath: string, args: string[], options: HBuilderSpawnOptions): Promise<HBuilderSpawnResult> {
-  const { cwd, stdio, onStdoutChunk } = options
+  const { cwd, stdio, forwardOutput = true, stdoutProcessor, onStdoutChunk } = options
 
   return new Promise((resolve) => {
     const child = spawn(cliPath, args, {
@@ -200,24 +261,44 @@ function spawnHBuilder(cliPath: string, args: string[], options: HBuilderSpawnOp
     let stdout = ''
     let stderr = ''
 
+    const flushOutput = () => {
+      if (!forwardOutput || !stdoutProcessor) {
+        return
+      }
+      const rest = stdoutProcessor.flush()
+      if (rest) {
+        process.stdout.write(rest)
+      }
+    }
+
     if (stdio === 'pipe') {
       child.stdout?.on('data', (chunk: Buffer) => {
-        process.stdout.write(chunk)
         const text = chunk.toString()
         stdout += text
+        if (forwardOutput) {
+          const output = stdoutProcessor ? stdoutProcessor.process(text) : text
+          if (output) {
+            process.stdout.write(output)
+          }
+        }
         onStdoutChunk?.(text)
       })
       child.stderr?.on('data', (chunk: Buffer) => {
-        process.stderr.write(chunk)
-        stderr += chunk.toString()
+        const text = chunk.toString()
+        stderr += text
+        if (forwardOutput) {
+          process.stderr.write(text)
+        }
       })
     }
 
     child.on('error', (error) => {
+      flushOutput()
       resolve({ code: null, signal: null, error, stdout, stderr })
     })
 
     child.on('close', (code, signal) => {
+      flushOutput()
       resolve({ code, signal, stdout, stderr })
     })
   })
@@ -226,11 +307,22 @@ function spawnHBuilder(cliPath: string, args: string[], options: HBuilderSpawnOp
 async function openHBuilderProject(cliPath: string, projectPath: string): Promise<HBuilderRunResult> {
   const result = await spawnHBuilder(cliPath, ['project', 'open', '--path', projectPath], {
     cwd: projectPath,
-    stdio: 'inherit',
+    stdio: 'pipe',
+    forwardOutput: false,
   })
 
+  const ok = !result.error && result.code === 0
+  if (!ok) {
+    if (result.stdout) {
+      process.stdout.write(result.stdout)
+    }
+    if (result.stderr) {
+      process.stderr.write(result.stderr)
+    }
+  }
+
   return {
-    ok: !result.error && result.code === 0,
+    ok,
     stage: 'open',
     code: result.code,
     signal: result.signal,
@@ -261,10 +353,12 @@ export async function runHBuilderDev(
   let started = false
   let startedPromise: Promise<void> | undefined
   let outputTail = ''
+  const stdoutProcessor = createHBuilderDevOutputProcessor()
 
   const result = await spawnHBuilder(cliPath, args, {
     cwd: projectPath,
     stdio: 'pipe',
+    stdoutProcessor,
     onStdoutChunk: (chunk) => {
       if (started) {
         return

@@ -1,7 +1,9 @@
+import type { MockInstance } from 'vitest'
 import { Buffer } from 'node:buffer'
 import { EventEmitter } from 'node:events'
 import os from 'node:os'
 import nodePath from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   composeHBuilderArgs,
@@ -195,9 +197,49 @@ describe('resolveHBuilderPlatform', () => {
 describe('composeHBuilderArgs', () => {
   const project = '/Users/demo/my project'
 
+  beforeEach(() => {
+    state.platform = 'mac'
+    state.existsSync.mockReset().mockReturnValue(false)
+  })
+
   it('dev h5 映射为 launch web，路径保持单个参数', () => {
     expect(composeHBuilderArgs('dev', 'h5', ['--browser', 'Chrome'], project))
       .toEqual(['launch', 'web', '--project', project, '--browser', 'Chrome'])
+  })
+
+  it('dev h5 未传 --browser 时自动选择本机已安装的浏览器', () => {
+    state.existsSync.mockImplementation(p => p === '/Applications/Microsoft Edge.app')
+    expect(composeHBuilderArgs('dev', 'h5', [], project))
+      .toEqual(['launch', 'web', '--project', project, '--browser', 'Edge'])
+
+    state.existsSync.mockImplementation(p => p === '/Applications/Safari.app')
+    expect(composeHBuilderArgs('dev', 'h5', [], project))
+      .toEqual(['launch', 'web', '--project', project, '--browser', 'Safari'])
+
+    state.existsSync.mockImplementation(p => p === '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+    expect(composeHBuilderArgs('dev', 'h5', [], project))
+      .toEqual(['launch', 'web', '--project', project, '--browser', 'Chrome'])
+  })
+
+  it('dev h5 手动传了 --browser 时不覆盖', () => {
+    state.existsSync.mockReturnValue(true)
+    expect(composeHBuilderArgs('dev', 'h5', ['--browser', 'Firefox'], project))
+      .toEqual(['launch', 'web', '--project', project, '--browser', 'Firefox'])
+    expect(composeHBuilderArgs('dev', 'h5', ['--browser=Firefox'], project))
+      .toEqual(['launch', 'web', '--project', project, '--browser=Firefox'])
+  })
+
+  it('在 Windows 上按默认安装路径探测浏览器', () => {
+    state.platform = 'windows'
+    state.existsSync.mockImplementation(p => p === 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe')
+    expect(composeHBuilderArgs('dev', 'h5', [], project))
+      .toEqual(['launch', 'web', '--project', project, '--browser', 'Edge'])
+  })
+
+  it('只有 dev h5 会自动注入 --browser', () => {
+    state.existsSync.mockReturnValue(true)
+    expect(composeHBuilderArgs('dev', 'mp-weixin', [], project))
+      .toEqual(['launch', 'mp-weixin', '--project', project])
   })
 
   it('dev 其余平台走 launch', () => {
@@ -276,9 +318,15 @@ const tick = () => new Promise<void>(resolve => setImmediate(resolve))
 
 describe('runHBuilderDev / runHBuilderBuild', () => {
   let children: FakeChild[]
+  let stdoutWrite: MockInstance
+
+  function written(): string {
+    return stdoutWrite.mock.calls.map(([chunk]) => chunk).join('')
+  }
 
   beforeEach(() => {
     children = []
+    stdoutWrite = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
     state.spawn.mockReset()
     state.spawn.mockImplementation(() => {
       const child = createChild()
@@ -287,12 +335,16 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
     })
   })
 
+  afterEach(() => {
+    stdoutWrite.mockRestore()
+  })
+
   it('build 先导入项目再执行 publish，成功返回 ok', async () => {
     const promise = runHBuilderBuild('/cli', '/project', ['publish', 'h5', '--project', '/project'])
     await tick()
 
     expect(state.spawn).toHaveBeenCalledTimes(1)
-    expect(state.spawn).toHaveBeenNthCalledWith(1, '/cli', ['project', 'open', '--path', '/project'], expect.objectContaining({ cwd: '/project', stdio: 'inherit' }))
+    expect(state.spawn).toHaveBeenNthCalledWith(1, '/cli', ['project', 'open', '--path', '/project'], expect.objectContaining({ cwd: '/project', stdio: 'pipe' }))
 
     children[0]!.emit('close', 0, null)
     await tick()
@@ -304,6 +356,40 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
     children[1]!.emit('close', 0, null)
 
     await expect(promise).resolves.toMatchObject({ ok: true, stage: 'command', code: 0, signal: null, stdout: 'publish output' })
+  })
+
+  it('project open 成功时不转发输出，失败时转发', async () => {
+    const okPromise = runHBuilderBuild('/cli', '/project', ['publish', 'h5', '--project', '/project'])
+    await tick()
+    children[0]!.stdout.emit('data', Buffer.from('项目导入成功\n'))
+    children[0]!.emit('close', 0, null)
+    await tick()
+    expect(written()).toBe('')
+    children[1]!.emit('close', 0, null)
+    await expect(okPromise).resolves.toMatchObject({ ok: true })
+
+    children = []
+    stdoutWrite.mockClear()
+    const failPromise = runHBuilderBuild('/cli', '/project', ['publish', 'h5', '--project', '/project'])
+    await tick()
+    children[0]!.stdout.emit('data', Buffer.from('项目不存在\n'))
+    children[0]!.emit('close', 1, null)
+    await expect(failPromise).resolves.toMatchObject({ ok: false, stage: 'open' })
+    expect(written()).toContain('项目不存在')
+  })
+
+  it('build 原样转发 HBuilder V 输出', async () => {
+    const promise = runHBuilderBuild('/cli', '/project', ['publish', 'h5', '--project', '/project'])
+    await tick()
+    children[0]!.emit('close', 0, null)
+    await tick()
+
+    stdoutWrite.mockClear()
+    children[1]!.stdout.emit('data', Buffer.from('14:23:17.628 正在编译中...\n'))
+    children[1]!.emit('close', 0, null)
+
+    await expect(promise).resolves.toMatchObject({ ok: true })
+    expect(written()).toBe('14:23:17.628 正在编译中...\n')
   })
 
   it('project open 失败时不执行主命令', async () => {
@@ -411,5 +497,73 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
 
     await expect(promise).resolves.toMatchObject({ ok: false, stage: 'command', code: 1, signal: null })
     expect(onStarted).toHaveBeenCalledTimes(1)
+  })
+
+  it('dev 输出与 uni-app 版本一致地过滤编译提示并美化', async () => {
+    const onStarted = vi.fn()
+    const promise = runHBuilderDev('/cli', '/project', ['launch', 'web', '--project', '/project'], onStarted)
+    await tick()
+    children[0]!.emit('close', 0, null)
+    await tick()
+
+    stdoutWrite.mockClear()
+    children[1]!.stdout.emit('data', Buffer.from([
+      '14:23:16.923 HBuilder Version: 5.39',
+      '14:23:16.942 项目 uni-app-x 开始编译',
+      '14:23:17.628 请注意运行模式下，因日志输出、sourcemap 以及未压缩源码等原因，性能和包体积，均不及发行模式。',
+      '14:23:17.628 编译器版本：5.39（uni-app x）VDOM模式',
+      '14:23:17.629 正在编译中...',
+      '14:23:19.101   vite v5.2.8 dev server running at:',
+      '14:23:19.101   - Local:   http://localhost:5173/',
+      '14:23:19.103   * Network: http://192.168.1.2:5173/',
+      '14:23:19.103 项目 uni-app-x 编译成功。',
+      '14:23:19.104   ready in 1939ms.',
+      '',
+    ].join('\n')))
+    await tick()
+
+    expect(onStarted).toHaveBeenCalledTimes(1)
+    expect(stripVTControlCharacters(written())).toBe(`
+  vite v5.2.8 dev server running at:
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.168.1.2:5173/
+
+  ready in 1939ms.
+
+`)
+    expect(written()).not.toContain('HBuilder Version')
+    expect(written()).not.toContain('编译器版本')
+
+    children[1]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: true })
+  })
+
+  it('dev 遇到运行方式提示时渲染 dev output directory 块', async () => {
+    const onStarted = vi.fn()
+    const promise = runHBuilderDev('/cli', '/project', ['launch', 'mp-weixin', '--project', '/project'], onStarted)
+    await tick()
+    children[0]!.emit('close', 0, null)
+    await tick()
+
+    stdoutWrite.mockClear()
+    children[1]!.stdout.emit('data', Buffer.from([
+      '14:23:16.923 HBuilder Version: 5.39',
+      '14:23:19.103 运行方式：打开 微信开发者工具, 导入 /project/unpackage/dist/dev/mp-weixin 运行。',
+      '14:23:19.104   ready in 1962ms.',
+      '',
+    ].join('\n')))
+    await tick()
+
+    expect(stripVTControlCharacters(written())).toBe(`
+  uni v5.39 dev output directory:
+
+  ➜ 微信开发者工具:  /project/unpackage/dist/dev/mp-weixin
+
+  ready in 1962ms.
+
+`)
+
+    children[1]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: true })
   })
 })

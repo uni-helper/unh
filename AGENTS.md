@@ -53,11 +53,11 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu / m
 | `src/logics/composeCommand.ts` | 拼命令并执行。`composeCommand` 按 `npm_config_user_agent` 选 `pnpm dlx` / `yarn dlx` / `bun x` / `npx`，并给非 yarn1 的包名补 `@latest`；`composeUniCommand` 拼 `uni <cmd> -p <platform> <args>`，平台先过 `resolveUniPlatform`，`h5:ssr` 会变成 `-p h5 --ssr`。 |
 | `src/logics/env.ts` | `loadEnv(platform, mode, envConfig)`：按顺序找 `.env`、`.env.local`、`.env.<mode>`、`.env.<mode>.local`（`usePlatformDir` 时插一层平台子目录），按 `prefixes` 过滤，`expand` 后按需写进 `process.env` 并生成 dts。 |
 | `src/logics/platform.ts` | `resolvePlatformAlias`：线性扫 `alias`，字符串和数组都支持，未命中返回原值，不校验是否属于 `PLATFORM`。`resolveUniPlatform`：把 unh 平台名翻成 uni 能认的 `{ platform, args }`，`h5:ssr` → `{ platform: 'h5', args: ['--ssr'] }`，其余原样返回。 |
-| `src/logics/terminal.ts` | `TERMINAL_OUTPUT_PROCESSORS` 重写 uni 的终端输出（例如把 `Watching for changes` 换成带时间戳的 `hmr update`，重排 `ready in` 那段），匹配过程中顺带调 `openMPDevtools`。去 ANSI 用 `node:util` 的 `stripVTControlCharacters`，不要引第三方包。 |
+| `src/logics/terminal.ts` | `TERMINAL_OUTPUT_PROCESSORS` 重写 uni 的终端输出（例如把 `Watching for changes` 换成带时间戳的 `hmr update`，重排 `ready in` 那段），匹配过程中顺带调 `openMPDevtools`；`createHBuilderDevOutputProcessor` 逐行处理 uni-app x 的 dev 输出，去掉 HBuilder V 的 `HH:mm:ss.SSS ` 时间前缀、套用 `HBUILDER_SKIP_OUTPUTS` 并复用同一套 vite / `ready in` 样式。去 ANSI 用 `node:util` 的 `stripVTControlCharacters`，不要引第三方包。 |
 | `src/libs/devtools/` | handler 注册表。`MPDevtoolsLauncher` 按平台找 `DevtoolsHandler`，handler 自己实现 `detect()` / `getCliPath()` / `launch()`。目前只注册了 `WechatDevtoolsHandler`。`utils/findSoftware.ts` 在 Windows 查注册表（PowerShell `-EncodedCommand`）和兼容性助手，在 macOS 查 `/Applications` 与 `~/Applications`，输出用 GBK 解码。 |
 | `src/constants/platform.ts` | `PLATFORM_DESCRIPTIONS`（平台 → 中文说明）与 `MP_PLATFORMS`（小程序平台 → 短名）。新增平台改这里，`unh platform` 的输出跟着变。 |
 | `src/constants/deploy.ts` | `DEPLOY_PLATFORMS`、`DEPLOY_ACTIONS`、`DEFAULT_DEPLOY_ACTION` 与两套中文标签。为了不加载部署 SDK 单独抄了一份平台清单，改的时候要和 `@uni-helper/deploy` 对齐。 |
-| `src/constants/terminal.ts` | `TERMINAL_SKIP_OUTPUTS`（整段丢弃的输出）与 `TERMINAL_DEV_FLAG`（`'ready in'`）。 |
+| `src/constants/terminal.ts` | `TERMINAL_SKIP_OUTPUTS`（整段丢弃的输出）、`HBUILDER_SKIP_OUTPUTS`（HBuilder V 额外丢弃的编译提示）与 `TERMINAL_DEV_FLAG`（`'ready in'`）。 |
 | `src/config/` | `defineConfig`（原样返回参数）与 `UniHelperConfig` 等对外类型，配置项默认值的注释都写在类型上。`autoGenerate` 类型还在但标了 `@deprecated`，留着只为兼容。 |
 | `src/utils/` | `ensureJsonSync`（不存在才写）、`decodeGbk`、`formatTime12Hour`、`logger`（consola，关掉日期）。 |
 

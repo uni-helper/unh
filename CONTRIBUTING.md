@@ -96,6 +96,7 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu、m
 - `test/esm.test.ts`：mock `local-pkg` 的 `loadPackageJSONSync`，覆盖 ESM、CJS、缺 `package.json` 三种情况。
 - `test/config.test.ts`：mock `unconfig`，断言 `autoGenerate` 废弃警告。
 - `test/parser.test.ts`：平台别名解析。
+- `test/terminal.test.ts`：HBuilder V 的 dev 输出处理器，覆盖时间前缀去除、编译提示过滤、`ready in` 样式与跨 chunk 拼接。
 
 ## 代码架构
 
