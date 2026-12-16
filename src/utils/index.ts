@@ -7,8 +7,3 @@ export function ensureJsonSync(path: string, object: any = {}) {
     writeFileSync(path, JSON.stringify(object, null, 2))
   }
 }
-
-export function decodeGbk(input?: NonSharedBuffer) {
-  const decoder = new TextDecoder('gbk')
-  return decoder.decode(input)
-}

@@ -1,12 +1,12 @@
 import type { DeployResult } from '@uni-helper/deploy'
-import type { UniHelperConfig } from '../src/config/types'
+import type { CliContext } from '../src/cli/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { handleDeployCommand } from '../src/cli/commands/deploy'
 
-const { deployMock, loadCliConfigMock, loadDeployConfig, isUniAppX } = vi.hoisted(() => ({
+const { deployMock, loadDeployConfig, inspectProject } = vi.hoisted(() => ({
   loadDeployConfig: vi.fn(),
-  isUniAppX: vi.fn(),
+  inspectProject: vi.fn(),
   deployMock: vi.fn(async (_options?: Record<string, any>): Promise<DeployResult[]> => []),
-  loadCliConfigMock: vi.fn(),
 }))
 
 vi.mock('@uni-helper/deploy', () => ({
@@ -14,19 +14,17 @@ vi.mock('@uni-helper/deploy', () => ({
   loadConfig: loadDeployConfig,
 }))
 
-vi.mock('../src/logics/project', () => ({ isUniAppXProject: isUniAppX }))
+vi.mock('../src/logics/project', () => ({ inspectProject }))
 
-vi.mock('../src/cli/config', () => ({
-  loadCliConfig: loadCliConfigMock,
-  getCliConfig: () => ({
+const context: CliContext = {
+  config: {
     platform: {
       default: 'mp-weixin',
       alias: { 'mp-weixin': ['wx'], 'mp-alipay': ['ali'] },
     },
-  } satisfies UniHelperConfig),
-  setGlobalConfig: vi.fn(),
-  getGlobalConfig: () => ({}),
-}))
+  },
+  project: { type: 'uni-app', vaporPlatforms: [] },
+}
 
 vi.mock('../src/utils/log', () => ({
   logger: {
@@ -45,7 +43,8 @@ function lastCall() {
 
 describe('handleDeployCommand', () => {
   beforeEach(() => {
-    isUniAppX.mockReset().mockReturnValue(false)
+    context.project = { type: 'uni-app', vaporPlatforms: [] }
+    inspectProject.mockReset().mockReturnValue(context.project)
     loadDeployConfig.mockReset()
     deployMock.mockClear()
     deployMock.mockResolvedValue([])
@@ -58,8 +57,7 @@ describe('handleDeployCommand', () => {
   })
 
   async function run(targets: string[] | undefined, options: Record<string, any> = {}) {
-    const { handleDeployCommand } = await import('../src/cli/commands/deploy')
-    await handleDeployCommand(targets, options)
+    await handleDeployCommand(targets, options, context)
   }
 
   it('默认动作为 upload，且平台交由 SDK 推断', async () => {
@@ -68,6 +66,7 @@ describe('handleDeployCommand', () => {
     const options = lastCall()
     expect(options.action).toBe('upload')
     expect(options.platform).toBeUndefined()
+    expect(inspectProject).not.toHaveBeenCalled()
   })
 
   it('位置参数中的动作与平台应被正确拆分', async () => {
@@ -139,14 +138,14 @@ describe('handleDeployCommand', () => {
   })
 
   it('uni-app x 从指定工作目录加载部署配置，只为已配置的微信平台补上发行目录', async () => {
-    isUniAppX.mockReturnValue(true)
+    inspectProject.mockReturnValue({ type: 'vapor', vaporPlatforms: ['mp-weixin'] })
     loadDeployConfig.mockResolvedValue({
       'mp-weixin': { appid: 'wx', privateKeyPath: 'ci.key' },
       'mp-alipay': { appid: 'ali' },
     })
     await run([], { cwd: '/example', config: 'other.ts' })
 
-    expect(isUniAppX).toHaveBeenCalledWith('/example')
+    expect(inspectProject).toHaveBeenCalledWith('/example')
     expect(loadDeployConfig).toHaveBeenCalledWith({}, '/example', { configFile: 'other.ts' })
     expect(lastCall().configFile).toBe(false)
     expect(lastCall().config).toEqual({
@@ -161,7 +160,7 @@ describe('handleDeployCommand', () => {
     [undefined, 'wx', 'global', 'wx'],
     [undefined, undefined, 'global', 'global'],
   ])('uni-app x 产物路径优先级为命令行、平台、全局 (%s, %s, %s)', async (cli, wx, global, expected) => {
-    isUniAppX.mockReturnValue(true)
+    context.project = { type: 'vapor', vaporPlatforms: ['mp-weixin'] }
     loadDeployConfig.mockResolvedValue({ 'projectPath': global, 'mp-weixin': { appid: 'wx', projectPath: wx } })
     await run(['wx'], { projectPath: cli, config: 'false' })
     expect(lastCall().config['mp-weixin'].projectPath).toBe(expected)

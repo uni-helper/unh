@@ -1,10 +1,10 @@
 import type { Platform } from '@/constants'
+import type { ProjectInfo } from '@/logics'
 import { PLATFORM, PLATFORM_DESCRIPTIONS } from '@/constants'
-import { inspectProject, VDOM_HINT } from '@/logics'
+import { VDOM_HINT } from '@/logics'
 import { logger } from '@/utils/log'
 
-export function handlePlatformCommand() {
-  const { type: project, vaporPlatforms } = inspectProject()
+export function handlePlatformCommand({ type: project, vaporPlatforms }: ProjectInfo) {
   if (project === 'vdom') {
     logger.warn(VDOM_HINT)
     return

@@ -16,18 +16,17 @@
 ```text
 .
 ├── src/
-│   ├── cli/                    # CLI 入口、命令实现、配置容器
+│   ├── cli/                    # CLI 入口、命令实现、配置加载
 │   │   ├── index.ts            # bin 入口，统一处理异步错误
 │   │   ├── run.ts              # 用 cac 注册并执行命令
-│   │   ├── config.ts           # ConfigManager 单例，读 unh.config.ts
-│   │   ├── types.ts            # 命令类型、全局配置类型
-│   │   └── commands/           # dev / build / prepare / deploy / info / platform / help
+│   │   ├── config.ts           # 按次加载 unh.config.ts
+│   │   ├── types.ts            # 编译阶段和命令上下文
+│   │   └── commands/           # compile（dev / build）、deploy、platform、help
 │   ├── config/                 # defineConfig 与 UniHelperConfig 等对外类型
 │   ├── constants/              # 平台清单、终端输出过滤规则、部署平台与动作
-│   ├── libs/devtools/          # 小程序开发者工具启动器与平台 handler
 │   ├── logics/                 # 平台别名、uni 子进程、env、预生成、部署、ESM 校验
 │   │   └── hbuilder/           # uni-app x 平台、参数、路径、输出和子进程管理
-│   └── utils/                  # 时间格式化、logger、JSON 文件写入
+│   └── utils/                  # 时间格式化、logger、JSON 文件写入与安装路径探测
 ├── test/                       # vitest 用例
 ├── playground/                 # 集成示例（workspace 成员，不发布）
 │   ├── uni-app/                # uni-app 示例
@@ -70,7 +69,7 @@ pnpm -C playground/uni-app-x run build     # uni-app x 示例：unh build，实�
 | --- | --- |
 | 默认 `catalog` | 主包运行时依赖，如 `cac`、`dotenv`、`cross-spawn` |
 | `cli` | 构建与 lint 工具，如 `tsdown`、`eslint`、`typescript` |
-| `testing` | `vitest` 与 `vitest-package-exports` |
+| `testing` | `vitest` |
 | `types` | `@types/*` |
 | `uni-app` | playground 整套 uni-app 依赖；`@dcloudio/*` 必须用同一份快照，`vue`、`vite` 跟着编译器版本走 |
 
@@ -97,31 +96,32 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu、m
 - `test/pregen.test.ts`：mock `cross-spawn` 和 `local-pkg`，断言预生成脚本调用参数、失败时的降级行为，以及 `manifest.json` 占位的写入与清理。
 - `test/esm.test.ts`：mock `local-pkg` 的 `loadPackageJSONSync`，覆盖 ESM、CJS、缺 `package.json` 三种情况。
 - `test/config.test.ts`：mock `unconfig`，断言 `autoGenerate` 废弃警告。
-- `test/parser.test.ts`：平台别名解析。
+- `test/parser.test.ts` 覆盖平台别名、SSR 参数组装和日志脱敏。
+- `test/env.test.ts` 使用临时目录验证环境变量合并、展开和类型声明。
+- `test/devtools.test.ts` 和 `test/findSoftware.test.ts` 覆盖微信工具启动、安装路径探测与错误提示。
 - `test/project.test.ts` 使用真实的 `@uni-helper/jsonu` 验证项目识别和条件编译。
 - `test/cli-run.test.ts` 从 cac 入口验证参数透传、命令回显、平台清单与钩子时机。外部子进程使用 mock。
-- `test/hbuilder.test.ts`、`test/hbuilder-command.test.ts` 覆盖 CLI 探测、命令组装、退出码为 0 的错误、运行状态查询、产物检查与异常处理。
+- `test/hbuilder.test.ts` 覆盖 CLI 探测、命令组装、退出码为 0 的错误、运行状态查询、产物检查与异常处理。
 - `test/terminal.test.ts`：HBuilder V 的 dev 输出处理器，覆盖时间前缀去除、编译提示过滤、`ready in` 样式与跨 chunk 拼接。
 
 ## 代码架构
 
 一次 `unh dev wx` / `unh build wx` 走完下面这些步骤：
 
-1. `src/cli/run.ts` 先检查项目类型。普通 uni-app 项目通过 `assertEsmProject()` 检查 ESM 环境。
-2. `loadCliConfig()` 读 `unh.config.ts` 并与默认值合并；配置里还有 `autoGenerate` 时输出废弃警告。
-3. 命令处理函数（`src/cli/commands/`）把平台参数交给 `resolveTargetPlatform()`，别名在这里解析成完整平台名，结果写进全局配置。
-4. 开了 `env` 时 `loadEnv()` 按平台和 mode 拼出 `.env*` 路径，过滤前缀、合并到 `process.env`，再写类型声明文件。
-5. `composeUniCommand()` 拼出 `uni dev -p <platform> <其余参数>`，命令行里的其他参数原样带过去。
-6. `preGenerateConfigFiles()` 起一个子进程跑 vite 的 `resolveConfig`，让 pages / manifest 插件把真实配置文件写盘。
-7. 跑前置 hook（`hooks.dev` / `hooks.build`）→ 执行 uni 命令 → 跑后置 hook（`hooks.onDevAfter` / `hooks.onBuildAfter`）。
+1. `src/cli/run.ts` 调用 `inspectProject()` 读取项目根目录的 `manifest.json`。普通 uni-app 项目还会通过 `assertEsmProject()` 检查 ESM 环境。
+2. `loadCliConfig()` 读取 `unh.config.ts`，遇到 `autoGenerate` 时输出废弃警告。配置与项目识别结果只在本次命令中传递。
+3. `src/cli/commands/compile.ts` 处理默认平台和别名。uni-app x 项目先检查目标平台的蒸汽模式、参数和 HBuilder V CLI 路径。
+4. 开启 `env` 时，`loadEnv()` 按平台和模式读取 `.env*`，根据配置写入 `process.env` 和类型声明文件。
+5. 命令回显对敏感值脱敏。普通 uni-app 项目通过 `preGenerateConfigFiles()` 触发 vite 插件写入真实配置。
+6. 执行前置 hook、启动子进程，再按各自的就绪或完成条件执行后置 hook。
 
-dev 和 build 执行 uni 命令的方式不同：`dev` 用 `pipe` 接管 stdout，等输出里出现 `ready in` 就 resolve，然后跑 `onDevAfter`，输出会过一遍 `TERMINAL_OUTPUT_PROCESSORS` 重写成更短的样式；`build` 用 `cross-spawn` 的 `sync` 阻塞到命令结束，再跑 `onBuildAfter`。
+普通 uni-app 项目的 `composeUniArgs()` 返回参数数组，直接交给 `cross-spawn`。`dev` 通过 `pipe` 接管 stdout，`formatUniDevOutput()` 处理终端输出。首次收到 `ready in` 时执行 `onDevAfter`。`build` 用 `sync` 等待命令结束，再执行 `onBuildAfter`。
 
-uni-app x 项目通过 `@uni-helper/jsonu` 按目标平台读取 `manifest.json`。蒸汽模式的 dev 和 build 共用 `src/cli/commands/hbuilder.ts` 准备环境和 hooks，跳过预生成，调用 `src/logics/hbuilder/` 中的运行器。判断成功时同时检查退出码和 CLI 输出，避免导入或发行失败时误触发后置钩子。
+uni-app x 项目通过 `@uni-helper/jsonu` 按目标平台读取条件编译配置。蒸汽模式跳过预生成，调用 `src/logics/hbuilder/` 中的运行器。判断成功时同时检查退出码和 CLI 输出，避免导入或发行失败时误触发后置钩子。
 
 `unh deploy` 是另一条独立链路：平台和动作先在 `src/logics/deploy.ts` 里校验（`src/constants/deploy.ts` 存了一份可部署平台清单，避免为了校验去加载部署 SDK），通过后才 `await import('@uni-helper/deploy')` 调 SDK，结果由 `reportDeployResults` 汇总，有失败就把 `process.exitCode` 设成 1，不抛异常。
 
-`src/libs/devtools/` 是个小的 handler 注册表：`MPDevtoolsLauncher` 按平台找 handler，handler 自己负责 `detect()`、`getCliPath()`、`launch()`。目前只注册了 `WechatDevtoolsHandler`，加平台就是加一个 handler 再注册进去。
+`src/logics/devtools.ts` 接收本次命令的平台、输出目录和开发者工具配置，目前只支持自动打开微信开发者工具。`src/utils/findSoftware.ts` 负责探测安装目录，HBuilder V 在 Windows 上也会使用它。
 
 ## 提交规范
 

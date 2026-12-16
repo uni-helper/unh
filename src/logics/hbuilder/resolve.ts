@@ -4,7 +4,7 @@ import os from 'node:os'
 import nodePath from 'node:path'
 import process from 'node:process'
 import { isMacOS, isWindows } from 'std-env'
-import { findSoftwareInstallLocation } from '@/libs/devtools/utils/findSoftware'
+import { findSoftwareInstallLocation } from '@/utils/findSoftware'
 
 const MAC_CLI_SUFFIX = ['Contents', 'Resources', 'app', 'bin', 'cli'] as const
 const WINDOWS_CLI_SUFFIX = ['bin', 'cli.cmd'] as const
@@ -35,7 +35,7 @@ function findWindowsCliOnPath(): string | undefined {
 
 function getWindowsCliCandidates(): string[] {
   const installPaths = ['HBuilder V', 'HBuilderV']
-    .map(name => findSoftwareInstallLocation({ mac: name, windows: name }))
+    .map(findSoftwareInstallLocation)
     .filter((installPath): installPath is string => Boolean(installPath))
 
   return [...new Set(installPaths)].map(installPath =>

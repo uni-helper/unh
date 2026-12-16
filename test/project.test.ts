@@ -2,9 +2,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'pathe'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getProjectType, isUniAppXProject } from '../src/logics/project'
+import { getProjectType, inspectProject } from '../src/logics/project'
 
-describe('isUniAppXProject', () => {
+describe('inspectProject', () => {
   let dir: string
 
   beforeEach(() => {
@@ -22,29 +22,29 @@ describe('isUniAppXProject', () => {
   it('根目录 manifest.json 含 uni-app-x 字段时识别为 uni-app x 项目', () => {
     writeManifest(JSON.stringify({ 'name': 'demo', 'uni-app-x': {} }))
 
-    expect(isUniAppXProject(dir)).toBe(true)
+    expect(inspectProject(dir).type).toBe('vdom')
   })
 
   it('普通 uni-app manifest 不算 uni-app x 项目', () => {
     writeManifest(JSON.stringify({ 'name': 'demo', 'app-plus': {} }))
 
-    expect(isUniAppXProject(dir)).toBe(false)
+    expect(inspectProject(dir).type).toBe('uni-app')
   })
 
   it('manifest.json 不存在时不算 uni-app x 项目', () => {
-    expect(isUniAppXProject(dir)).toBe(false)
+    expect(inspectProject(dir).type).toBe('uni-app')
   })
 
   it('manifest.json 无法解析且不含 uni-app-x 键时不算 uni-app x 项目', () => {
     writeManifest('{ invalid')
 
-    expect(isUniAppXProject(dir)).toBe(false)
+    expect(inspectProject(dir).type).toBe('uni-app')
   })
 
   it('嵌套的 uni-app-x 字段不算项目标记', () => {
     writeManifest(JSON.stringify({ name: 'demo', nested: { 'uni-app-x': {} } }))
 
-    expect(isUniAppXProject(dir)).toBe(false)
+    expect(inspectProject(dir).type).toBe('uni-app')
   })
 
   it('用 jsonu 识别带注释和尾逗号的 manifest.json', () => {
@@ -54,7 +54,7 @@ describe('isUniAppXProject', () => {
       "uni-app-x": {},
     }`)
 
-    expect(isUniAppXProject(dir)).toBe(true)
+    expect(inspectProject(dir).type).toBe('vdom')
   })
 
   it.each([
@@ -65,18 +65,17 @@ describe('isUniAppXProject', () => {
     '[{"uni-app-x":{}}]',
   ])('不把注释、嵌套字段或无效文档当成项目标记 (%s)', (text) => {
     writeManifest(text)
-    expect(isUniAppXProject(dir)).toBe(false)
+    expect(inspectProject(dir).type).toBe('uni-app')
   })
 
   it('允许 BOM、字符串内的注释字符、连续多层尾逗号和块注释', () => {
     writeManifest('\uFEFF{"name":"https://demo/,}", "items":[1,/* 注释 */], "uni-app-x":{"vapor":true,},}')
-    expect(getProjectType(dir)).toBe('vapor')
+    expect(inspectProject(dir).type).toBe('vapor')
   })
 
   it.each(['{}', '{"vapor":false}', '{"vapor":"true"}'])('未显式启用蒸汽模式时保留 VDOM 项目身份 (%s)', (config) => {
     writeManifest(`{"uni-app-x":${config}}`)
-    expect(getProjectType(dir)).toBe('vdom')
-    expect(isUniAppXProject(dir)).toBe(true)
+    expect(inspectProject(dir)).toEqual({ type: 'vdom', vaporPlatforms: [] })
   })
 
   it('用 jsonu 按目标平台和宏裁剪条件编译配置', () => {
@@ -89,9 +88,10 @@ describe('isUniAppXProject', () => {
         // #endif
       }
     }`)
-    expect(isUniAppXProject(dir)).toBe(true)
+    const project = inspectProject(dir)
+    expect(project.type).toBe('vapor')
     for (const platform of ['h5', 'h5:ssr', 'web', 'app-ios', 'mp-weixin'])
-      expect(getProjectType(dir, platform)).toBe('vapor')
-    expect(getProjectType(dir, 'app-android')).toBe('vdom')
+      expect(getProjectType(project, platform)).toBe('vapor')
+    expect(getProjectType(project, 'app-android')).toBe('vdom')
   })
 })

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { composeUniCommand } from '../src/logics/composeCommand'
+import { composeUniArgs, formatCommand } from '../src/logics/composeCommand'
 import { resolvePlatformAlias, resolveUniPlatform } from '../src/logics/platform'
 
-describe('cLI Core Functions', () => {
+describe('命令参数解析', () => {
   describe('resolvePlatformAlias', () => {
     it('应该保留未定义的平台和别名', () => {
       const aliasConfig = {
@@ -75,31 +75,28 @@ describe('cLI Core Functions', () => {
     })
   })
 
-  describe('composeUniCommand', () => {
+  describe('composeUniArgs', () => {
     it('h5:ssr 拼成 -p h5 --ssr', () => {
-      expect(composeUniCommand('build', 'h5:ssr', [])).toBe('uni build -p h5 --ssr')
-      expect(composeUniCommand('dev', 'h5:ssr', [])).toBe('uni dev -p h5 --ssr')
+      expect(composeUniArgs('build', 'h5:ssr', [])).toEqual(['build', '-p', 'h5', '--ssr'])
+      expect(composeUniArgs('dev', 'h5:ssr', [])).toEqual(['dev', '-p', 'h5', '--ssr'])
     })
 
     it('其余平台照旧拼接并透传参数', () => {
-      expect(composeUniCommand('build', 'mp-weixin', ['--mode', 'uat'])).toBe('uni build -p mp-weixin --mode uat')
-      expect(composeUniCommand('dev', 'h5', [])).toBe('uni dev -p h5')
+      expect(composeUniArgs('build', 'mp-weixin', ['--mode', 'uat'])).toEqual(['build', '-p', 'mp-weixin', '--mode', 'uat'])
+      expect(composeUniArgs('dev', 'h5', [])).toEqual(['dev', '-p', 'h5'])
     })
   })
+})
 
-  describe('command Validation', () => {
-    it('应该验证有效命令', () => {
-      const validCommands = ['dev', 'build', 'prepare', 'deploy']
-      validCommands.forEach((cmd) => {
-        expect(['dev', 'build', 'prepare', 'deploy'].includes(cmd)).toBe(true)
-      })
-    })
-
-    it('应该识别无效命令', () => {
-      const invalidCommands = ['invalid', 'test', 'publish']
-      invalidCommands.forEach((cmd) => {
-        expect(['dev', 'build', 'prepare', 'deploy'].includes(cmd)).toBe(false)
-      })
-    })
+describe('formatCommand', () => {
+  it('只对回显脱敏，不修改执行参数', () => {
+    const args = ['--privateKey', 'private value', '--privatekey=/ci/key', '--password=test', '--browser', 'Edge']
+    const copy = [...args]
+    expect(formatCommand('cli', args)).toBe('cli --privateKey *** --privatekey=*** --password=*** --browser Edge')
+    expect(args).toEqual(copy)
+  })
+  it('含空格的参数加引号', () => {
+    expect(formatCommand('/Applications/HBuilder V/cli', ['launch', 'web', '--project', '/Users/a b/project']))
+      .toBe('"/Applications/HBuilder V/cli" launch web --project "/Users/a b/project"')
   })
 })

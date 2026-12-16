@@ -220,9 +220,6 @@ catalogs:
     vitest:
       specifier: ^3.2.7
       version: 3.2.7
-    vitest-package-exports:
-      specifier: ^1.2.0
-      version: 1.2.0
   types:
     '@types/cross-spawn':
       specifier: ^6.0.6
@@ -399,9 +396,6 @@ importers:
       vitest:
         specifier: catalog:testing
         version: 3.2.7(@types/debug@4.1.13)(@types/node@26.6.6)(jsdom@16.7.0(supports-color@8.1.1))(sass@1.64.2)(supports-color@8.1.1)(terser@5.48.0)
-      vitest-package-exports:
-        specifier: catalog:testing
-        version: 1.2.0
 
   playground/uni-app:
     dependencies:
@@ -6089,9 +6083,6 @@ packages:
         optional: true
       terser:
         optional: true
-
-  vitest-package-exports@1.2.0:
-    resolution: {integrity: sha512-eSpazGhRMgGfUdaWgMeLM3v4l5P/1wFDA6gTe43Q+wT/r1jn/k8Ft9tsVleMU+gjzLXlwaPHSpt1/5+JMsnPWw==}
 
   vitest@3.2.7:
     resolution: {integrity: sha512-KrxIJ62Fd89gfysR4WotlgZABiz2dqFPgqGzX7s+CwsqLFomRH7777ZcrOD6+WVAh7khPQP41A+BKbpcJFrdEg==}
@@ -13249,11 +13240,6 @@ snapshots:
       fsevents: 2.3.3
       sass: 1.64.2
       terser: 5.48.0
-
-  vitest-package-exports@1.2.0:
-    dependencies:
-      find-up-simple: 1.0.1
-      pathe: 2.0.3
 
   vitest@3.2.7(@types/debug@4.1.13)(@types/node@26.6.6)(jsdom@16.7.0(supports-color@8.1.1))(sass@1.64.2)(supports-color@8.1.1)(terser@5.48.0):
     dependencies:

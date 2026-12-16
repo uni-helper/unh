@@ -6,12 +6,6 @@ import { link } from 'kolorist'
  */
 export const customHelp: Command['helpCallback'] = (sections) => {
   return sections.map((section) => {
-    // 处理版本信息行
-    if (!section.title && section.body.includes('/')) {
-      return {
-        body: section.body,
-      }
-    }
     if (section.title === 'Usage') {
       return {
         title: '用法',
@@ -24,7 +18,7 @@ export const customHelp: Command['helpCallback'] = (sections) => {
         body: section.body,
       }
     }
-    if (section.title && section.title.includes('For more info')) {
+    if (section.title?.includes('For more info')) {
       return {
         title: '更多信息，运行任意命令时使用 `--help` 标志',
         body: section.body,

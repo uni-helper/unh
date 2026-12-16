@@ -3,7 +3,6 @@ import { bold, cyan, gray, green } from 'kolorist'
 import { getPackageInfoSync } from 'local-pkg'
 import { HBUILDER_SKIP_OUTPUTS } from '../constants/terminal'
 import { formatTime12Hour } from '../utils/date'
-import { openMPDevtools } from './devtools'
 import { createLineProcessor, HBUILDER_LOG_PREFIX, HBUILDER_READY_PATTERN } from './hbuilder/output'
 
 function formatDevOutputBlock(
@@ -27,51 +26,19 @@ function formatHmrUpdate(): string {
   return `${gray(formatTime12Hour())} ${cyan(bold('[vite]'))} ${green('hmr update')}\n`
 }
 
-export const TERMINAL_OUTPUT_PROCESSORS = [
-  {
-    from: 'Watching for changes',
-    to: formatHmrUpdate,
-  },
-  {
-    from: /运行方式：打开 (.+), 导入 (.+) 运行。\n.*ready in (.+)\n/,
-    to: (match: RegExpMatchArray) => {
-      const packageInfo = getPackageInfoSync('@dcloudio/vite-plugin-uni')
-      const compilerVersion = packageInfo?.packageJson['uni-app'].compilerVersion
-      const devtools = match[1]
-      const outputDir = match[2]
-      const readyTime = match[3]
+export function formatUniDevOutput(output: string, onOutputDir: (dir: string) => void): string {
+  if (output.includes('Watching for changes'))
+    return formatHmrUpdate()
 
-      // 打开开发者工具
-      openMPDevtools(stripVTControlCharacters(outputDir))
+  const match = output.match(/运行方式：打开 (.+), 导入 (.+) 运行。\n.*ready in (.+)\n/)
+  if (!match)
+    return output
 
-      return formatDevOutputBlock(compilerVersion, devtools, outputDir, readyTime)
-    },
-  },
-] as const
-
-/**
- * 应用输出处理规则
- */
-export function applyOutputProcessors(output: string): string {
-  let processedOutput = output
-
-  for (const replaceRule of TERMINAL_OUTPUT_PROCESSORS) {
-    const { from, to } = replaceRule
-
-    // 处理正则表达式规则
-    if (from instanceof RegExp) {
-      const match = processedOutput.match(from)
-      if (match) {
-        processedOutput = to(match)
-      }
-    }
-    // 处理字符串规则
-    else if (typeof from === 'string' && processedOutput.includes(from)) {
-      processedOutput = to()
-    }
-  }
-
-  return processedOutput
+  const [, devtools, outputDir, readyTime] = match
+  const packageInfo = getPackageInfoSync('@dcloudio/vite-plugin-uni')
+  const version = packageInfo?.packageJson['uni-app']?.compilerVersion
+  onOutputDir(stripVTControlCharacters(outputDir))
+  return formatDevOutputBlock(version, devtools, outputDir, readyTime)
 }
 
 const HBUILDER_VERSION_PATTERN = /^HBuilder Version: (.+)$/
@@ -79,16 +46,11 @@ const HBUILDER_RUN_PROMPT_PATTERN = /^运行方式：打开 (.+), 导入 (.+) �
 const HBUILDER_VITE_SERVER_PATTERN = /^\s*vite (v\S+) dev server running at:$/
 const HBUILDER_VITE_URL_PATTERN = /^\s*[-*]\s+(Local|Network):\s+(\S+)$/
 
-export interface HBuilderDevOutputProcessor {
-  process: (chunk: string) => string
-  flush: () => string
-}
-
 /**
  * HBuilder V 的 dev 输出处理：去掉每行的时间前缀、过滤编译提示，
  * 把 vite 启动信息与 ready in 重写成和 uni-app 一致的样式
  */
-export function createHBuilderDevOutputProcessor(onLine?: (line: string) => void): HBuilderDevOutputProcessor {
+export function createHBuilderDevOutputProcessor(onLine?: (line: string) => void) {
   let version: string | undefined
   let devtools: string | undefined
   let outputDir: string | undefined

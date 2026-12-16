@@ -8,7 +8,7 @@ import { UNI_APP_X_PLATFORMS } from './hbuilder/platform'
 type ProjectType = 'uni-app' | 'vapor' | 'vdom'
 type Target = typeof UNI_APP_X_PLATFORMS[number]
 
-interface ProjectInfo {
+export interface ProjectInfo {
   type: ProjectType
   vaporPlatforms: readonly Target[]
 }
@@ -79,18 +79,13 @@ export function inspectProject(projectPath = process.cwd()): ProjectInfo {
   }
 }
 
-export function getProjectType(projectPath?: string, platform?: string): ProjectType {
-  const { type, vaporPlatforms } = inspectProject(projectPath)
-  if (!platform || type !== 'vapor')
+export function getProjectType({ type, vaporPlatforms }: ProjectInfo, platform: string): ProjectType {
+  if (type !== 'vapor')
     return type
   const target = ['web', 'h5:ssr'].includes(platform) ? 'h5' : platform
   // 不支持的平台交给 resolveHBuilderPlatform 提示，不回退到普通 uni 命令。
   const known = UNI_APP_X_PLATFORMS.find(name => name === target)
   return known && !vaporPlatforms.includes(known) ? 'vdom' : type
-}
-
-export function isUniAppXProject(projectPath?: string): boolean {
-  return getProjectType(projectPath) !== 'uni-app'
 }
 
 export const VDOM_HINT = 'HBuilder V 仅支持 uni-app x 蒸汽模式。当前目标未启用蒸汽模式（VDOM），请使用 HBuilder X，或完成蒸汽模式迁移后在 manifest.json 中设置 "uni-app-x": { "vapor": true }。'

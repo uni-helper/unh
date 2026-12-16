@@ -39,7 +39,6 @@ catalogs:
     typescript: ^6.0.3
   testing:
     vitest: ^3.2.7
-    vitest-package-exports: ^1.2.0
   types:
     '@types/cross-spawn': ^6.0.6
     '@types/node': ^26.6.6

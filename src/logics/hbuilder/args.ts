@@ -1,4 +1,5 @@
-import type { HBuilderCommand, HBuilderPlatform } from './platform'
+import type { HBuilderPlatform } from './platform'
+import type { BuildPhase } from '@/cli/types'
 import { resolveDefaultHBuilderBrowser } from './browser'
 
 function getExtraArgs(args: string[]): string[] {
@@ -30,7 +31,7 @@ function hasBrowserArg(args: string[]): boolean {
  * 组装 HBuilder V CLI 的 argv（不含可执行文件），直接以数组形式交给子进程
  */
 export function composeHBuilderArgs(
-  command: HBuilderCommand,
+  command: BuildPhase,
   platform: HBuilderPlatform,
   rawArgs: string[],
   projectPath: string,
@@ -59,32 +60,6 @@ export function composeHBuilderArgs(
     return ['publish', platform, '--type', 'appResource', '--project', projectPath, ...extraArgs]
   }
   return ['publish', platform, '--project', projectPath, ...extraArgs]
-}
-
-/**
- * 生成用于日志回显的命令字符串，含空格的参数加引号；执行时不使用这个字符串
- */
-export function formatHBuilderCommand(cliPath: string, args: string[]): string {
-  const display = [cliPath]
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]
-    const [name] = arg.split('=', 1)
-    if (/^--(?:private[-_]?key|token|secret|[\w.-]*password)$/i.test(name)) {
-      if (arg === name) {
-        display.push(name, '***')
-        i++
-      }
-      else {
-        display.push(`${name}=***`)
-      }
-    }
-    else {
-      display.push(arg)
-    }
-  }
-  return display
-    .map(arg => (/\s/.test(arg) ? `"${arg}"` : arg))
-    .join(' ')
 }
 
 export function getOption(args: string[], name: string): string | undefined {

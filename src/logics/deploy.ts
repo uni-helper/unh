@@ -1,10 +1,8 @@
-import type { DeployAction, DeployResult } from '@uni-helper/deploy'
+import type { DeployAction, Platform as DeployPlatform, DeployResult } from '@uni-helper/deploy'
 import type { UniHelperConfig } from '../config/types'
-import type { DeployPlatform } from '../constants/deploy'
 import {
-  DEFAULT_DEPLOY_ACTION,
   DEPLOY_ACTION_DESCRIPTIONS,
-  DEPLOY_ACTIONS,
+  DEPLOY_ACTION_HINTS,
   DEPLOY_PLATFORM_LABELS,
   DEPLOY_PLATFORMS,
 } from '../constants/deploy'
@@ -18,11 +16,10 @@ import { resolvePlatformAlias } from './platform'
  * `h5` 等无法部署的编译平台会被明确拒绝，而不是交给部署 SDK 报错。
  */
 function toDeployPlatform(input: string, config: UniHelperConfig): DeployPlatform {
-  const aliased = resolvePlatformAlias(input, config.platform?.alias || {})
-
-  if ((DEPLOY_PLATFORMS as readonly string[]).includes(aliased)) {
-    return aliased as DeployPlatform
-  }
+  const aliased = resolvePlatformAlias(input, config.platform?.alias)
+  const platform = DEPLOY_PLATFORMS.find(name => name === aliased)
+  if (platform)
+    return platform
 
   throw new Error(
     `不支持部署的平台 "${input}"，支持部署的平台：${DEPLOY_PLATFORMS.join('、')}`,
@@ -57,23 +54,18 @@ export function resolveDeployPlatforms(
   return [...new Set(names.map(name => toDeployPlatform(name, config)))]
 }
 
+function isDeployAction(input: unknown): input is DeployAction {
+  return typeof input === 'string' && Object.hasOwn(DEPLOY_ACTION_DESCRIPTIONS, input)
+}
+
 /**
  * 解析部署动作，缺省为上传体验版。
  */
-export function resolveDeployAction(input: string | undefined): DeployAction {
-  if (input === undefined) {
-    return DEFAULT_DEPLOY_ACTION
-  }
+export function resolveDeployAction(input = 'upload'): DeployAction {
+  if (isDeployAction(input))
+    return input
 
-  if ((DEPLOY_ACTIONS as readonly string[]).includes(input)) {
-    return input as DeployAction
-  }
-
-  const supported = DEPLOY_ACTIONS
-    .map(action => `${action}（${DEPLOY_ACTION_DESCRIPTIONS[action]}）`)
-    .join('、')
-
-  throw new Error(`不支持的动作 "${input}"，可选：${supported}`)
+  throw new Error(`不支持的动作 "${input}"，可选：${DEPLOY_ACTION_HINTS.join('、')}`)
 }
 
 /**
@@ -86,12 +78,12 @@ export function resolveDeployAction(input: string | undefined): DeployAction {
  * - `['wx']` → `{ platforms: ['wx'] }`
  */
 export function splitDeployTargets(targets: string[]): {
-  action?: string
+  action?: DeployAction
   platforms: string[]
 } {
   const [first, ...rest] = targets
 
-  if (first !== undefined && (DEPLOY_ACTIONS as readonly string[]).includes(first)) {
+  if (isDeployAction(first)) {
     return { action: first, platforms: rest }
   }
 

@@ -7,7 +7,6 @@ import { stripVTControlCharacters } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   composeHBuilderArgs,
-  formatHBuilderCommand,
   resolveHBuilderCliPath,
   resolveHBuilderPlatform,
   runHBuilderBuild,
@@ -36,7 +35,7 @@ vi.mock('node:fs', () => ({
   existsSync: state.existsSync,
 }))
 
-vi.mock('../src/libs/devtools/utils/findSoftware', () => ({
+vi.mock('../src/utils/findSoftware', () => ({
   findSoftwareInstallLocation: state.findSoftware,
 }))
 
@@ -153,8 +152,8 @@ describe('resolveHBuilderCliPath', () => {
   it('在 Windows 上通过注册表查找结果拼接 bin\\cli.cmd', () => {
     state.platform = 'windows'
     const expected = 'C:\\Program Files\\HBuilder V\\bin\\cli.cmd'
-    state.findSoftware.mockImplementation((name: { windows: string }) =>
-      name.windows === 'HBuilder V' ? 'C:\\Program Files\\HBuilder V' : null,
+    state.findSoftware.mockImplementation((name: string) =>
+      name === 'HBuilder V' ? 'C:\\Program Files\\HBuilder V' : null,
     )
     state.existsSync.mockImplementation(p => p === expected)
 
@@ -306,19 +305,6 @@ describe('composeHBuilderArgs', () => {
   it('拒绝缺少值的模式和 Web 端仅编译模式', () => {
     expect(() => composeHBuilderArgs('dev', 'h5', ['--mode', '--browser', 'Edge'], project)).toThrow('缺少模式名')
     expect(() => composeHBuilderArgs('dev', 'h5', ['--compile=true'], project)).toThrow('不支持')
-  })
-})
-
-describe('formatHBuilderCommand', () => {
-  it('只对回显脱敏，不修改执行参数', () => {
-    const args = ['--privateKey', 'private value', '--privatekey=/ci/key', '--password=test', '--browser', 'Edge']
-    const copy = [...args]
-    expect(formatHBuilderCommand('cli', args)).toBe('cli --privateKey *** --privatekey=*** --password=*** --browser Edge')
-    expect(args).toEqual(copy)
-  })
-  it('含空格的参数加引号', () => {
-    expect(formatHBuilderCommand('/Applications/HBuilder V/cli', ['launch', 'web', '--project', '/Users/a b/project']))
-      .toBe('"/Applications/HBuilder V/cli" launch web --project "/Users/a b/project"')
   })
 })
 
@@ -483,6 +469,7 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
     children[1]!.stdout.emit('data', Buffer.from(`项目 demo 编译成功。\n${message}`))
     children[1]!.emit('close', 0, null)
     await expect(promise).resolves.toMatchObject({ ok: message === '上传成功' })
+    expect(state.statSync).not.toHaveBeenCalled()
   })
 
   it('中文输出在 UTF-8 字节中间截断后仍能还原并识别错误', async () => {

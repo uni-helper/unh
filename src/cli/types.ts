@@ -1,16 +1,9 @@
-import type { Platform } from '@/constants'
+import type { UniHelperConfig } from '@/config'
+import type { ProjectInfo } from '@/logics/project'
 
-/**
- * 支持的命令类型
- */
-export type CommandType = 'dev' | 'build' | 'prepare'
-
-/**
- * 构建或开发阶段
- */
 export type BuildPhase = 'dev' | 'build'
 
-export type GlobalConfig = Partial<{
-  type: BuildPhase
-  platform: Platform
-}>
+export interface CliContext {
+  config: UniHelperConfig
+  project: ProjectInfo
+}

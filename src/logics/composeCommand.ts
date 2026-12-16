@@ -1,59 +1,46 @@
+import type { BuildPhase } from '@/cli/types'
 import process from 'node:process'
 import { sync } from 'cross-spawn'
 import { resolveUniPlatform } from './platform'
 
-function pkgFromUserAgent(userAgent: string | undefined) {
-  if (!userAgent)
-    return undefined
-  const pkgSpec = userAgent.split(' ')[0]
-  const pkgSpecArr = pkgSpec.split('/')
-
-  return {
-    name: pkgSpecArr[0] || 'npm',
-    version: pkgSpecArr[1],
-  }
-}
-
-export function composeCommand(
-  command: string,
-) {
-  const { name, version } = pkgFromUserAgent(process.env.npm_config_user_agent)!
-  const isYarn1 = name === 'yarn' && version.startsWith('1.')
-
-  let pkgManager = 'npx'
-  if (name === 'pnpm')
-    pkgManager = 'pnpm dlx'
-  if (name === 'yarn')
-    pkgManager = 'yarn dlx'
-  if (name === 'bun')
-    pkgManager = 'bun x'
-
-  return `${pkgManager} ${command}${isYarn1 ? '' : '@latest'}`
-}
-
 export function runPkg(name: string) {
-  const fullCustomCommand = composeCommand(name)
-  const [command, ..._args] = fullCustomCommand.split(' ')
-  const { error } = sync(command, [..._args], {
-    stdio: 'inherit',
-  })
-
+  const [manager, version] = (process.env.npm_config_user_agent ?? '').split(' ', 1)[0].split('/')
+  const pkg = manager === 'yarn' && version?.startsWith('1.') ? name : `${name}@latest`
+  const [command, ...args] = manager === 'pnpm' || manager === 'yarn'
+    ? [manager, 'dlx', pkg]
+    : manager === 'bun' ? ['bun', 'x', pkg] : ['npx', pkg]
+  const { error } = sync(command, args, { stdio: 'inherit' })
   if (error)
     throw new Error(`Error executing command: ${error.message}`)
 }
-/**
- * 组合uni命令
- * @param command uni命令
- * @param platform 平台
- * @param options 选项
- * @returns uni命令
- */
-export function composeUniCommand(
-  command: 'dev' | 'build',
-  platform: string,
-  options: string[],
-) {
-  const { platform: uniPlatform, args: platformArgs } = resolveUniPlatform(platform)
 
-  return `uni ${command} -p ${uniPlatform} ${[...platformArgs, ...options].join(' ')}`.trim()
+export function composeUniArgs(command: BuildPhase, platform: string, options: string[]) {
+  const target = resolveUniPlatform(platform)
+  return [command, '-p', target.platform, ...target.args, ...options]
+}
+
+/**
+ * 生成用于日志回显的命令字符串，含空格的参数加引号；执行时不使用这个字符串
+ */
+export function formatCommand(cliPath: string, args: string[]): string {
+  const display = [cliPath]
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    const [name] = arg.split('=', 1)
+    if (/^--(?:private[-_]?key|token|secret|[\w.-]*password)$/i.test(name)) {
+      if (arg === name) {
+        display.push(name, '***')
+        i++
+      }
+      else {
+        display.push(`${name}=***`)
+      }
+    }
+    else {
+      display.push(arg)
+    }
+  }
+  return display
+    .map(arg => (!arg || /\s/.test(arg) ? `"${arg}"` : arg))
+    .join(' ')
 }

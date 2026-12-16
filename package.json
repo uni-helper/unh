@@ -68,7 +68,6 @@
     "eslint": "catalog:cli",
     "tsdown": "catalog:cli",
     "typescript": "catalog:cli",
-    "vitest": "catalog:testing",
-    "vitest-package-exports": "catalog:testing"
+    "vitest": "catalog:testing"
   }
 }

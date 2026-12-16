@@ -8,7 +8,4 @@ export default defineConfig({
   dts: true,
   fixedExtension: true,
   clean: true,
-  deps: {
-    neverBundle: ['@antfu/utils'],
-  },
 })

@@ -1,8 +1,6 @@
 import type { DeployUserConfig } from '@uni-helper/deploy'
 import type { BuildPhase } from '@/cli/types'
-import type { Platform } from '@/constants'
-import type { MPPlatform } from '@/constants/platform'
-import type { PlatformSpecificString } from '@/libs/devtools/types'
+import type { MPPlatform, Platform } from '@/constants'
 
 export type PlatformAlias = Partial<Record<Platform, string[] | string>>
 
@@ -36,6 +34,13 @@ export interface HookOptions {
    * 当前编译环境变量，需要开启`env`配置才有该数据
    */
   envData?: Record<string, string>
+}
+
+interface PlatformSpecificString {
+  /** macOS 平台的值 */
+  mac: string
+  /** Windows 平台的值 */
+  windows: string
 }
 
 /**

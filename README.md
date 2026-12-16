@@ -111,11 +111,13 @@ pnpm dev wx
 | `unh build [platform]` | 构建。流程同上，走 `hooks.build` 和 `hooks.onBuildAfter`，同步等 `uni build` 结束。 |
 | `unh prepare` | 只跑 `hooks.prepare`，适合放在 `package.json` 的 `prepare` 脚本里。 |
 | `unh deploy [targets]` | 部署小程序构建产物，详见[部署](#部署)。 |
-| `unh info` | 用当前包管理器临时执行 `@create-uni/info`，打印项目信息。 |
+| `unh info` | 用当前包管理器临时执行 `@create-uni/info`，打印项目信息。无法识别包管理器时使用 `npx`。 |
 | `unh platform` | 根据当前项目列出可用平台，标明仅支持构建的平台。 |
 | `unh -h`、`unh --version` | 帮助信息和版本号。 |
 
 `[platform]` 省略时取 `platform.default`；写别名会先解析成完整平台名。其余参数原样透传给 `uni`，所以 `unh build mp-weixin --mode uat` 等于 `uni build -p mp-weixin --mode uat`。`h5:ssr` 例外：uni 的 SSR 是 `--ssr` 开关，没有这个平台，所以它会被拼成 `uni build -p h5 --ssr`。
+
+普通 uni-app 和 uni-app x 都按参数数组执行命令。例如 `unh build h5 --outDir "dist/my site"` 会把 `dist/my site` 作为一个参数传给 `uni`。命令回显会隐藏 `--privateKey`、`--token`、`--secret` 和密码等敏感选项的值。传给子进程和 hooks 的值保持原样，请避免在自定义日志中输出这些值。
 
 uni-app x 的运行与构建参数见 [HBuilder V 命令映射](#uni-app-x)。
 
@@ -164,7 +166,7 @@ export default defineConfig({
 几个行为需要知道：
 
 - `env` 的 `mode` 不能写成 `local`，会直接报错。
-- `devtools.open` 只对 `mp-*` 平台生效，目前能自动打开的开发者工具只有微信开发者工具。没配 `cliPath` 时会去系统里找安装路径。
+- `devtools.open` 只对 `mp-*` 平台生效，目前能自动打开的开发者工具只有微信开发者工具。unh 先检测安装目录，检测成功后优先使用配置的 `cliPath`。
 - 预生成只在项目里装了 `@uni-helper/vite-plugin-uni-pages` 或 `@uni-helper/vite-plugin-uni-manifest` 时执行；生成失败只会打印警告，不阻断命令。
 - `autoGenerate` 已经废弃，配了不会有任何效果，只会输出一条提示删除的警告。
 
@@ -197,7 +199,6 @@ unh build mp-weixin --version 1.2.3
 - `-m`、`--mode` 支持空格和等号写法，只用于 unh 的环境变量加载。
 - `--project`、`--platform`、`--type`、`--ssr` 由 unh 管理，手动传入会报错。Web 不支持 `--compile true`。
 - 其他 HBuilder V 参数按原始参数数组透传。微信发行的 `--version` 指定小程序上传版本号，`unh --version` 显示 unh 版本。
-- unh 的命令回显会隐藏 `--privateKey`、`--privatekey` 和密码等敏感参数。传给子进程和 hooks 的值保持原样，请避免在自定义日志中输出这些值。
 
 ### CLI 路径
 

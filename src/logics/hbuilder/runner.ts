@@ -146,22 +146,22 @@ export async function runHBuilderBuild(
   if (!open.ok)
     return open
 
-  const hasNewOutput = watchBuildOutput(projectPath, args[1])
   const upload = getOption(args, 'upload') === 'true' || getOption(args, 'webHosting') === 'true'
+  // 要求上传时，不能用本地产物或编译成功提示替代上传确认。
+  const hasNewOutput = upload ? undefined : watchBuildOutput(projectPath, args[1])
+  const isSuccess = upload ? isUploadSuccess : isPublishSuccess
   let failed = false
-  let published = false
-  let uploaded = false
+  let confirmed = false
   const result = await spawnHBuilder(cliPath, args, {
     cwd: projectPath,
     onLine(line) {
       failed ||= isFailureLine(line)
-      published ||= isPublishSuccess(line)
-      uploaded ||= isUploadSuccess(line)
+      confirmed ||= isSuccess(line)
     },
   })
 
   const { code, signal, error } = result
-  const completed = upload ? uploaded : published || hasNewOutput()
+  const completed = confirmed || (hasNewOutput?.() ?? false)
   const ok = !error && !signal && code === 0 && !failed && completed
   const unconfirmed = code === 0 && !failed && !completed
   return {

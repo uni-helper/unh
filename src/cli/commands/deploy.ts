@@ -1,7 +1,8 @@
 import type { DeployUserConfig } from '@uni-helper/deploy'
+import type { CliContext } from '../types'
 import process from 'node:process'
 import {
-  isUniAppXProject,
+  inspectProject,
   reportDeployResults,
   resolveDeployAction,
   resolveDeployConfigFile,
@@ -9,7 +10,6 @@ import {
   splitDeployTargets,
 } from '@/logics'
 import { logger } from '@/utils/log'
-import { getCliConfig } from '../config'
 
 /**
  * 部署命令的选项
@@ -35,8 +35,8 @@ export interface DeployCommandOptions {
 export async function handleDeployCommand(
   targets: string[] | undefined,
   options: DeployCommandOptions,
+  { config, project }: CliContext,
 ): Promise<void> {
-  const config = getCliConfig()
   const cwd = options.cwd || process.cwd()
 
   try {
@@ -45,10 +45,7 @@ export async function handleDeployCommand(
     // 显式传入的 -a/--action 优先于位置参数中的动作
     const action = resolveDeployAction(options.action ?? parsed.action)
     // -p/--platform 与位置参数中的平台取并集，位置参数在前以保持书写顺序
-    const platform = resolveDeployPlatforms(
-      [...parsed.platforms, ...(options.platform !== undefined ? [options.platform].flat() : [])],
-      config,
-    )
+    const platform = resolveDeployPlatforms(parsed.platforms.concat(options.platform ?? []), config)
 
     // 仅显式传入时才覆盖，避免以 undefined 干扰 SDK 的配置优先级
     const inlineConfig = {
@@ -61,7 +58,8 @@ export async function handleDeployCommand(
     const { deploy, loadConfig } = await import('@uni-helper/deploy')
     let configFile = resolveDeployConfigFile(options.config)
     let deployConfig: DeployUserConfig = inlineConfig
-    if ((!platform || platform.includes('mp-weixin')) && isUniAppXProject(cwd)) {
+    const deployProject = options.cwd ? inspectProject(cwd) : project
+    if ((!platform || platform.includes('mp-weixin')) && deployProject.type !== 'uni-app') {
       // 按 SDK 的规则合并自定义配置和环境变量，避免覆盖微信凭据或给其他平台注入微信产物。
       const resolved = await loadConfig(inlineConfig, cwd, { configFile })
       const weixin = resolved['mp-weixin']
