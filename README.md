@@ -89,7 +89,7 @@ export default defineConfig({
     },
   },
   env: true,
-  devtools: {
+  mpDevTools: {
     open: true,
   },
 })
@@ -131,7 +131,7 @@ uni-app x 的运行与构建参数见 [HBuilder V 命令映射](#uni-app-x)。
 | `platform.alias` | `Record<Platform, string \| string[]>` | `{}` | 平台别名，一个平台可以配多个 |
 | `hooks` | `{ prepare, dev, onDevAfter, build, onBuildAfter }` | — | 命令前后执行的自定义逻辑 |
 | `env` | `true` 或选项对象 | 不开启 | 按平台和模式加载环境变量，并生成类型声明 |
-| `devtools` | `{ open, cliPath }` | `open: false` | 自动打开小程序开发者工具 |
+| `mpDevTools` | `{ open, cliPath }` | `open: false` | 自动打开小程序开发者工具 |
 | `hbuilder` | `{ cliPath }` | 自动探测 | uni-app x 使用的 HBuilder V CLI 路径 |
 | `deploy` | `DeployUserConfig` | — | 部署配置，字段与 `@uni-helper/deploy` 完全一致 |
 
@@ -156,7 +156,7 @@ export default defineConfig({
     intoProcess: true,
     dts: 'uni-env.d.ts',
   },
-  devtools: {
+  mpDevTools: {
     open: true,
     cliPath: {
       'mp-weixin': '/Applications/wechatwebdevtools.app/Contents/MacOS/cli',
@@ -168,7 +168,7 @@ export default defineConfig({
 几个行为需要知道：
 
 - `env` 的 `mode` 不能写成 `local`，会直接报错。
-- `devtools.open` 只对 `mp-*` 平台生效，目前能自动打开的开发者工具只有微信开发者工具。unh 先检测安装目录，检测成功后优先使用配置的 `cliPath`。
+- `mpDevTools.open` 只对 `mp-*` 平台生效，目前能自动打开的开发者工具只有微信开发者工具。unh 先检测安装目录，检测成功后优先使用配置的 `cliPath`。
 - 预生成只在项目里装了 `@uni-helper/vite-plugin-uni-pages` 或 `@uni-helper/vite-plugin-uni-manifest` 时执行；生成失败只会打印警告，不阻断命令。
 - `autoGenerate` 已经废弃，配了不会有任何效果，只会输出一条提示删除的警告。
 

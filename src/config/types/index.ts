@@ -154,7 +154,7 @@ export interface UniHelperConfig {
   /**
    * 小程序开发者工具配置
    */
-  devtools?: {
+  mpDevTools?: {
     /**
      * 是否自动打开小程序开发者工具
      * @default false

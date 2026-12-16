@@ -10,7 +10,7 @@ import { ensureJsonSync } from '@/utils'
 import { findSoftwareInstallLocation } from '@/utils/findSoftware'
 import { logger } from '@/utils/log'
 
-export function openMPDevtools(platform: Platform, outputDir: string, config: UniHelperConfig['devtools']) {
+export function openMPDevtools(platform: Platform, outputDir: string, config: UniHelperConfig['mpDevTools']) {
   if (!config?.open || !platform.startsWith('mp'))
     return
   if (platform !== 'mp-weixin') {

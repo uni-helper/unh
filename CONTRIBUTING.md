@@ -59,7 +59,7 @@ pnpm -C playground/uni-app-x run dev       # uni-app x 示例：unh dev，默认
 pnpm -C playground/uni-app-x run build     # uni-app x 示例：unh build，实际执行 cli publish h5（需登录 HBuilder V）
 ```
 
-`playground/uni-app/unh.config.ts` 打开了 hooks、env 和 devtools，验证这几块功能时改它；`playground/uni-app-x/unh.config.ts` 演示平台别名和 hooks。
+`playground/uni-app/unh.config.ts` 打开了 hooks、env 和 mpDevTools，验证这几块功能时改它；`playground/uni-app-x/unh.config.ts` 演示平台别名和 hooks。
 
 ## 依赖版本管理
 

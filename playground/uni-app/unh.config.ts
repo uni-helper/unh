@@ -23,7 +23,7 @@ export default defineConfig({
   env: {
     root: 'envs'
   },
-	devtools: {
+	mpDevTools: {
 		open: true,
 	}
 })

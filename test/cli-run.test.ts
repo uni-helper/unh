@@ -168,7 +168,7 @@ describe('从 cac 入口到子进程', () => {
       const cliPath = { mac: '/custom path/cli', windows: 'C:\\custom path\\cli.bat' }
       mocks.loadConfig.mockResolvedValueOnce({ config: {
         ...config,
-        devtools: { open: true, cliPath: { 'mp-weixin': cliPath } },
+        mpDevTools: { open: true, cliPath: { 'mp-weixin': cliPath } },
       } })
       output = `运行方式：打开 微信开发者工具, 导入 \x1B[32m${dir}\x1B[39m 运行。\n  ready in 200ms.\n`
       await run('dev', 'wx')

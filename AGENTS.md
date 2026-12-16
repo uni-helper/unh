@@ -72,7 +72,7 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu / m
 - **剥离平台参数时使用用户输入的原名**。`getRawOptions(argv, platform)` 跳过选项值并删除平台位置参数，选项写在平台前也不会重复传递平台。uni-app x 仍要求平台名紧跟在命令后面，`runCli` 会在 `argv[3]` 不一致时报错。
 - **部署 SDK 是动态 import 的**（`handleDeployCommand` 里 `await import('@uni-helper/deploy')`），别把它挪到文件顶层，否则每个 `unh dev` 都要加载二维码相关依赖。部署失败走 `process.exitCode = 1`，不抛异常。
 - **`loadEnv` 里 `mode === 'local'` 直接抛错**，这是 dotenv 的模式名冲突，不是 bug。
-- **`openMPDevtools`** 要求 `devtools.open` 为真且当前平台以 `mp` 开头。微信工具启动前仅在缺少 `project.config.json` 时补一个（`appid: 'touristappid'`）。
+- **`openMPDevtools`** 要求 `mpDevTools.open` 为真且当前平台以 `mp` 开头。微信工具启动前仅在缺少 `project.config.json` 时补一个（`appid: 'touristappid'`）。
 
 ## Conventions
 

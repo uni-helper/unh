@@ -75,7 +75,7 @@ export async function handleCompileCommand(
       return
   }
   else if (command === 'dev') {
-    await executeUniCommandOnDev(args, dir => openMPDevtools(platform, dir, config.devtools))
+    await executeUniCommandOnDev(args, dir => openMPDevtools(platform, dir, config.mpDevTools))
   }
   else {
     executeUniCommandOnBuild(args)
