@@ -1,6 +1,6 @@
 import { cac } from 'cac'
 import { DEPLOY_ACTION_HINTS, DEPLOY_PLATFORMS } from '@/constants'
-import { assertEsmProject, inspectProject, runPkg } from '@/logics'
+import { assertEsmProject, getRawOptions, inspectProject, runPkg } from '@/logics'
 import { version } from '../../package.json'
 import { customHelp, handleCompileCommand, handleDeployCommand, handlePlatformCommand } from './commands'
 import { loadCliConfig } from './config'
@@ -32,9 +32,7 @@ export async function runCli(argv: string[]): Promise<void> {
         if (uniAppX && platform && argv[3] !== platform) {
           throw new Error('请将平台名紧跟在 dev 或 build 后面，例如 unh dev h5 --mode uat')
         }
-        // 只跳过用户原样输入的平台名，别名和默认值留给命令处理。
-        const rawArgs = argv.slice(platform && argv[3] === platform ? 4 : 3)
-        return handleCompileCommand(name, context, platform, options, rawArgs)
+        return handleCompileCommand(name, context, platform, options, getRawOptions(argv, platform))
       })
   }
 

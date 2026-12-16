@@ -50,6 +50,14 @@ interface ImportMetaEnv {
     expect(() => loadEnv('h5', 'local', true)).toThrow('cannot be used as a mode')
   })
 
+  it('为非法标识符的环境变量名加引号', () => {
+    fs.writeFileSync(path.join(root, `.${'env'}`), 'VITE_API-URL=http://example.com\nVITE_FOO.BAR=bar')
+    const dts = path.join(root, 'env.d.ts')
+    loadEnv('h5', 'development', { root, dts, intoProcess: false })
+    expect(fs.readFileSync(dts, 'utf8')).toContain('readonly "VITE_API-URL": string;')
+    expect(fs.readFileSync(dts, 'utf8')).toContain('readonly "VITE_FOO.BAR": string;')
+  })
+
   it('空前缀列表跳过加载', () => {
     const dts = path.join(root, 'env.d.ts')
     expect(loadEnv('h5', 'uat', { root, prefixes: [], dts })).toBeUndefined()

@@ -119,6 +119,8 @@ pnpm dev wx
 
 普通 uni-app 和 uni-app x 都按参数数组执行命令。例如 `unh build h5 --outDir "dist/my site"` 会把 `dist/my site` 作为一个参数传给 `uni`。命令回显会隐藏 `--privateKey`、`--token`、`--secret` 和密码等敏感选项的值。传给子进程和 hooks 的值保持原样，请避免在自定义日志中输出这些值。
 
+子进程启动失败或以非零状态退出时，unh 以非零状态结束，并跳过对应的后置 hook。
+
 uni-app x 的运行与构建参数见 [HBuilder V 命令映射](#uni-app-x)。
 
 ## 配置

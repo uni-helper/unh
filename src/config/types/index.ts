@@ -163,7 +163,7 @@ export interface UniHelperConfig {
     /**
      * 小程序开发者工具路径配置
      */
-    cliPath?: Record<MPPlatform, CliPathConfig>
+    cliPath?: Partial<Record<MPPlatform, CliPathConfig>>
   }
   /**
    * HBuilder V 配置

@@ -17,7 +17,10 @@ function isFile(file: string): boolean {
 }
 
 function generateEnvTypes(file: string, env: Record<string, string>) {
-  const fields = Object.keys(env).map(key => `  /** 环境变量 */\n  readonly ${key}: string;`)
+  const fields = Object.keys(env).map((key) => {
+    const name = /^[$a-z_][\w$]*$/i.test(key) ? key : JSON.stringify(key)
+    return `  /** 环境变量 */\n  readonly ${name}: string;`
+  })
   const lines = ['/// <reference types="vite/client" />', 'interface ImportMetaEnv {', ...fields, '}', '']
   const dir = path.dirname(file)
   if (!fs.existsSync(dir))
