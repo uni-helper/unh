@@ -6,7 +6,7 @@ uni-app x 只支持根目录结构，所以这里根目录直接是 `manifest.js
 
 ## 运行
 
-需要 macOS / Windows 上安装 HBuilder V 5.36+。`unh` 会按 `hbuilder.cliPath` → `HBUILDERV_HOME` → Windows PATH → 默认安装位置的顺序寻找 HBuilder V CLI，也会在启动前自动执行 `cli project open`。
+需要 macOS / Windows 上安装 HBuilder V 5.36+。`unh` 会按 `uniappx.hbuilderV.cliPath` → `HBUILDERV_HOME` → Windows PATH → 默认安装位置的顺序寻找 HBuilder V CLI，也会在启动前自动执行 `cli project open`。
 
 在仓库根目录先构建 `unh`（playground 消费的是 `dist/`）：
 

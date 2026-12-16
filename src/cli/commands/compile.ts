@@ -40,7 +40,7 @@ export async function handleCompileCommand(
       platform = resolveHBuilderPlatform(command, platform)
       const projectPath = process.cwd()
       const args = composeHBuilderArgs(command, platform, rawArgs, projectPath)
-      hbuilder = { cliPath: resolveHBuilderCliPath(config.hbuilder), projectPath, args }
+      hbuilder = { cliPath: resolveHBuilderCliPath(config.uniappx?.hbuilderV), projectPath, args }
     }
     catch (error) {
       logger.error(error instanceof Error ? error.message : error)

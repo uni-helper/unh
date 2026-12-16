@@ -47,7 +47,7 @@ describe('从 cac 入口到子进程', () => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
     config = {
       platform: { default: 'h5', alias: { 'mp-weixin': 'wx' } },
-      hbuilder: { cliPath },
+      uniappx: { hbuilderV: { cliPath } },
       hooks,
     }
     mocks.loadConfig.mockResolvedValue({ config })
@@ -227,7 +227,7 @@ describe('从 cac 入口到子进程', () => {
     ['dev', 'h5', '未找到 HBuilder V CLI'],
     ['build', 'mp-alipay', '不支持平台 mp-alipay'],
   ] as const)('验证 HBuilder V 的 %s 校验失败时在加载环境和执行钩子前中止', async (command, platform, message) => {
-    config.hbuilder = { cliPath: path.join(dir, 'missing') }
+    config.uniappx = { hbuilderV: { cliPath: path.join(dir, 'missing') } }
     config.env = true
     await run(command, platform, '--mode', 'local')
     expect(mocks.loggerError).toHaveBeenCalledWith(expect.stringContaining(message))

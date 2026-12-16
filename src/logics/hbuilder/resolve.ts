@@ -1,4 +1,4 @@
-import type { UniHelperConfig } from '@/config/types'
+import type { HBuilderConfig } from '@/config/types'
 import fs from 'node:fs'
 import os from 'node:os'
 import nodePath from 'node:path'
@@ -46,10 +46,10 @@ function getWindowsCliCandidates(): string[] {
 /**
  * 解析 HBuilder V CLI 可执行文件路径
  *
- * 优先级：配置 hbuilder.cliPath → 环境变量 HBUILDERV_HOME → Windows PATH → 默认安装位置。
+ * 优先级：配置 uniappx.hbuilderV.cliPath → 环境变量 HBUILDERV_HOME → Windows PATH → 默认安装位置。
  * 显式配置了来源但文件不存在时直接报错，不回退到其他位置。
  */
-export function resolveHBuilderCliPath(hbuilder?: UniHelperConfig['hbuilder']): string {
+export function resolveHBuilderCliPath(hbuilder?: HBuilderConfig): string {
   if (!isMacOS && !isWindows) {
     throw new Error('HBuilder V 仅支持 macOS 和 Windows，当前系统无法通过 HBuilder V CLI 运行 uni-app x 项目')
   }
@@ -60,7 +60,7 @@ export function resolveHBuilderCliPath(hbuilder?: UniHelperConfig['hbuilder']): 
     if (fs.existsSync(configuredPath)) {
       return configuredPath
     }
-    throw new Error(`未找到 HBuilder V CLI：${configuredPath}（来自配置 hbuilder.cliPath），请检查路径是否正确`)
+    throw new Error(`未找到 HBuilder V CLI：${configuredPath}（来自配置 uniappx.hbuilderV.cliPath），请检查路径是否正确`)
   }
 
   const home = process.env.HBUILDERV_HOME
@@ -87,6 +87,6 @@ export function resolveHBuilderCliPath(hbuilder?: UniHelperConfig['hbuilder']): 
 
   const tried = candidates.length > 0 ? `\n已尝试以下位置：\n${candidates.map(candidate => `  - ${candidate}`).join('\n')}` : ''
   throw new Error(
-    `未找到 HBuilder V CLI（需要 HBuilder V 5.36+）${tried}\n请在 unh.config.ts 中配置 hbuilder.cliPath，或设置环境变量 HBUILDERV_HOME 指向 HBuilder V 的 bin 目录`,
+    `未找到 HBuilder V CLI（需要 HBuilder V 5.36+）${tried}\n请在 unh.config.ts 中配置 uniappx.hbuilderV.cliPath，或设置环境变量 HBUILDERV_HOME 指向 HBuilder V 的 bin 目录`,
   )
 }

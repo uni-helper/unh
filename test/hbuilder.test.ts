@@ -102,7 +102,7 @@ describe('resolveHBuilderCliPath', () => {
     state.existsSync.mockReturnValue(false)
 
     expect(() => resolveHBuilderCliPath({ cliPath: '/missing/cli' }))
-      .toThrow('来自配置 hbuilder.cliPath')
+      .toThrow('来自配置 uniappx.hbuilderV.cliPath')
     expect(state.findSoftware).not.toHaveBeenCalled()
   })
 
@@ -173,7 +173,7 @@ describe('resolveHBuilderCliPath', () => {
   it('macOS 所有候选都不存在时报错并列出尝试位置与配置方式', () => {
     expect(() => resolveHBuilderCliPath()).toThrow(/已尝试以下位置/)
     expect(() => resolveHBuilderCliPath()).toThrow(/Applications\/HBuilderV\.app/)
-    expect(() => resolveHBuilderCliPath()).toThrow('hbuilder.cliPath')
+    expect(() => resolveHBuilderCliPath()).toThrow('uniappx.hbuilderV.cliPath')
     expect(() => resolveHBuilderCliPath()).toThrow('HBUILDERV_HOME')
   })
 })

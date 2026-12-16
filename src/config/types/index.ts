@@ -164,10 +164,16 @@ export interface UniHelperConfig {
     open?: boolean
   }
   /**
-   * HBuilder V 配置
-   * 仅 uni-app x 项目生效
+   * uni-app x 配置
+   * 仅 uni-app x 项目（根目录 manifest.json 含 `uni-app-x` 字段）生效
    */
-  hbuilder?: HBuilderConfig
+  uniappx?: {
+    /**
+     * HBuilder V 配置
+     * uni-app x 项目通过 HBuilder V CLI 运行和发行
+     */
+    hbuilderV?: HBuilderConfig
+  }
   /**
    * 小程序部署配置，供 `unh deploy` 和启用 `mpDevTools.open` 的 `unh dev` 使用。
    *

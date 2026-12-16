@@ -97,7 +97,7 @@ pnpm dev wx
 | `hooks` | `prepare`、`dev`、`onDevAfter`、`build`、`onBuildAfter` |
 | `env` | 加载环境变量并生成类型声明，默认关闭 |
 | `mpDevTools` | `unh dev` 就绪后自动打开小程序开发者工具 |
-| `hbuilder` | uni-app x 使用的 HBuilder V CLI 路径，默认自动探测 |
+| `uniappx.hbuilderV` | uni-app x 使用的 HBuilder V CLI 路径，默认自动探测 |
 | `deploy` | 部署配置，字段同 `@uni-helper/deploy` |
 
 ```ts
@@ -161,14 +161,16 @@ unh build mp-weixin --version 1.2.3
 
 ### CLI 路径
 
-默认自动探测 HBuilder V，也可以配置 `hbuilder.cliPath`（字符串或 `{ mac, windows }`）或设置环境变量 `HBUILDERV_HOME`（HBuilder V 的 `bin` 目录）。显式配置的路径不存在时会直接报错。
+默认自动探测 HBuilder V，也可以配置 `uniappx.hbuilderV.cliPath`（字符串或 `{ mac, windows }`）或设置环境变量 `HBUILDERV_HOME`（HBuilder V 的 `bin` 目录）。显式配置的路径不存在时会直接报错。
 
 ```ts
 export default defineConfig({
-  hbuilder: {
-    cliPath: {
-      mac: '/Applications/HBuilderV.app/Contents/Resources/app/bin/cli',
-      windows: 'C:\\HBuilderV\\bin\\cli.cmd',
+  uniappx: {
+    hbuilderV: {
+      cliPath: {
+        mac: '/Applications/HBuilderV.app/Contents/Resources/app/bin/cli',
+        windows: 'C:\\HBuilderV\\bin\\cli.cmd',
+      },
     },
   },
 })
