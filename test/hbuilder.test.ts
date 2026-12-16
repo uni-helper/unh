@@ -287,12 +287,6 @@ describe('composeHBuilderArgs', () => {
     expect(composeHBuilderArgs('dev', 'h5', ['--model', 'x'], project))
       .toEqual(['launch', 'web', '--project', project, '--model', 'x'])
   })
-
-  it('不支持平台时 compose 也会报错', () => {
-    expect(() => composeHBuilderArgs('dev', 'mp-alipay', [], project)).toThrow('uni-app x 不支持平台')
-    expect(() => composeHBuilderArgs('build', 'mp-alipay', [], project)).toThrow('uni-app x 不支持平台')
-    expect(() => composeHBuilderArgs('dev', 'h5:ssr', [], project)).toThrow('uni-app x 不支持平台')
-  })
 })
 
 describe('formatHBuilderCommand', () => {
@@ -319,6 +313,7 @@ const tick = () => new Promise<void>(resolve => setImmediate(resolve))
 describe('runHBuilderDev / runHBuilderBuild', () => {
   let children: FakeChild[]
   let stdoutWrite: MockInstance
+  let stderrWrite: MockInstance
 
   function written(): string {
     return stdoutWrite.mock.calls.map(([chunk]) => chunk).join('')
@@ -327,6 +322,7 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
   beforeEach(() => {
     children = []
     stdoutWrite = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+    stderrWrite = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
     state.spawn.mockReset()
     state.spawn.mockImplementation(() => {
       const child = createChild()
@@ -337,6 +333,7 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
 
   afterEach(() => {
     stdoutWrite.mockRestore()
+    stderrWrite.mockRestore()
   })
 
   it('build 先导入项目再执行 publish，成功返回 ok', async () => {
@@ -353,18 +350,23 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
     expect(state.spawn).toHaveBeenNthCalledWith(2, '/cli', ['publish', 'h5', '--project', '/project'], expect.objectContaining({ cwd: '/project', stdio: 'pipe' }))
 
     children[1]!.stdout.emit('data', Buffer.from('publish output'))
+    children[1]!.stderr.emit('data', Buffer.from('publish warning'))
+    expect(written()).toBe('publish output')
+    expect(stderrWrite).toHaveBeenCalledWith('publish warning')
     children[1]!.emit('close', 0, null)
 
-    await expect(promise).resolves.toMatchObject({ ok: true, stage: 'command', code: 0, signal: null, stdout: 'publish output' })
+    await expect(promise).resolves.toMatchObject({ ok: true, stage: 'command', code: 0, signal: null })
   })
 
   it('project open 成功时不转发输出，失败时转发', async () => {
     const okPromise = runHBuilderBuild('/cli', '/project', ['publish', 'h5', '--project', '/project'])
     await tick()
     children[0]!.stdout.emit('data', Buffer.from('项目导入成功\n'))
+    children[0]!.stderr.emit('data', Buffer.from('导入提示\n'))
     children[0]!.emit('close', 0, null)
     await tick()
     expect(written()).toBe('')
+    expect(stderrWrite).not.toHaveBeenCalled()
     children[1]!.emit('close', 0, null)
     await expect(okPromise).resolves.toMatchObject({ ok: true })
 
@@ -373,9 +375,13 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
     const failPromise = runHBuilderBuild('/cli', '/project', ['publish', 'h5', '--project', '/project'])
     await tick()
     children[0]!.stdout.emit('data', Buffer.from('项目不存在\n'))
+    children[0]!.stderr.emit('data', Buffer.from('导入失败\n'))
+    expect(written()).toBe('')
+    expect(stderrWrite).not.toHaveBeenCalled()
     children[0]!.emit('close', 1, null)
     await expect(failPromise).resolves.toMatchObject({ ok: false, stage: 'open' })
-    expect(written()).toContain('项目不存在')
+    expect(written()).toBe('项目不存在\n')
+    expect(stderrWrite).toHaveBeenCalledExactlyOnceWith('导入失败\n')
   })
 
   it('build 原样转发 HBuilder V 输出', async () => {
@@ -443,20 +449,64 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
     expect(onStarted).toHaveBeenCalledTimes(1)
   })
 
-  it('dev 的 ready in 跨数据块时也能触发 onStarted', async () => {
+  it.each([
+    ['跨数据块', ['rea', 'dy in 100ms']],
+    ['大块日志开头', [`ready in 100ms\n${'后续日志\n'.repeat(1024)}`]],
+  ])('dev 的 ready in 在%s时也能触发 onStarted', async (_label, chunks) => {
     const onStarted = vi.fn()
     const promise = runHBuilderDev('/cli', '/project', ['launch', 'web', '--project', '/project'], onStarted)
     await tick()
     children[0]!.emit('close', 0, null)
     await tick()
 
-    children[1]!.stdout.emit('data', Buffer.from('rea'))
-    children[1]!.stdout.emit('data', Buffer.from('dy in 100ms'))
+    for (const chunk of chunks) {
+      children[1]!.stdout.emit('data', Buffer.from(chunk))
+    }
     await tick()
     expect(onStarted).toHaveBeenCalledTimes(1)
 
     children[1]!.emit('close', 0, null)
     await expect(promise).resolves.toMatchObject({ ok: true })
+  })
+
+  it('dev 退出时等待异步 onStarted 完成，期间不重复触发', async () => {
+    let finishHook!: () => void
+    const onStarted = vi.fn(() => new Promise<void>((resolve) => {
+      finishHook = resolve
+    }))
+    const settled = vi.fn()
+    const promise = runHBuilderDev('/cli', '/project', ['launch', 'web'], onStarted).then(settled)
+    await tick()
+    children[0]!.emit('close', 0, null)
+    await tick()
+
+    children[1]!.stdout.emit('data', Buffer.from('ready in 100ms\n'))
+    children[1]!.stdout.emit('data', Buffer.from('ready in again\n'))
+    children[1]!.emit('close', 0, null)
+    await tick()
+
+    expect(onStarted).toHaveBeenCalledTimes(1)
+    expect(settled).not.toHaveBeenCalled()
+    finishHook()
+    await promise
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining({ ok: true }))
+  })
+
+  it('dev 被信号终止时保留错误输出并刷新残余日志', async () => {
+    const onStarted = vi.fn()
+    const promise = runHBuilderDev('/cli', '/project', ['launch', 'web'], onStarted)
+    await tick()
+    children[0]!.emit('close', 0, null)
+    await tick()
+
+    children[1]!.stdout.emit('data', Buffer.from('14:23:19.104 最后一行'))
+    children[1]!.stderr.emit('data', Buffer.from('运行错误\n'))
+    children[1]!.emit('close', null, 'SIGTERM')
+
+    await expect(promise).resolves.toMatchObject({ ok: false, stage: 'command', code: null, signal: 'SIGTERM' })
+    expect(written()).toBe('最后一行\n')
+    expect(stderrWrite).toHaveBeenCalledExactlyOnceWith('运行错误\n')
+    expect(onStarted).not.toHaveBeenCalled()
   })
 
   it('dev 未就绪即退出（退出码 0）视为失败且不触发 onStarted', async () => {

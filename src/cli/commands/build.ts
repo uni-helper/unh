@@ -1,5 +1,6 @@
 import type { UniHelperConfig } from '@/config/types'
 import type { Platform } from '@/constants'
+import type { HBuilderPlatform } from '@/logics'
 import nodePath from 'node:path'
 import process from 'node:process'
 import {
@@ -67,7 +68,7 @@ async function handleUniAppXBuildCommand(
   options: Record<string, any>,
   rawArgs: string[],
 ): Promise<void> {
-  let platform: Platform
+  let platform: HBuilderPlatform
   let cliPath: string
   try {
     platform = resolveHBuilderPlatform('build', inputPlatform)

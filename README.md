@@ -193,7 +193,7 @@ export default defineConfig({
 })
 ```
 
-执行 `dev` / `build` 前会先执行 `cli project open --path <项目绝对路径>` 导入项目；`cli launch` 以退出码 0 视为启动完成，随后执行 `onDevAfter`，`cli publish` 以退出码 0 视为构建成功，失败时跳过 `onBuildAfter` 并设置非零退出码。`dev` 的终端输出会和 uni-app 版本一样过滤编译提示、去掉 HBuilder V 的日志时间前缀并重写 vite 启动信息与 `ready in`，`build` 则原样转发 HBuilder V 的输出；命令行里的 `--project`、`--type`、`--ssr` 等参数由 unh 按平台拼接，不需要自己传。
+执行 `dev` / `build` 前会先执行 `cli project open --path <项目绝对路径>` 导入项目；`cli launch` 持续运行，在输出首次出现 `ready in` 时执行一次 `onDevAfter`，就绪前退出即使退出码为 0 也视为失败；`cli publish` 以退出码 0 视为构建成功，失败时跳过 `onBuildAfter` 并设置非零退出码。`dev` 的终端输出会和 uni-app 版本一样过滤编译提示、去掉 HBuilder V 的日志时间前缀并重写 vite 启动信息与 `ready in`，`build` 则原样转发 HBuilder V 的输出；命令行里的 `--project`、`--type`、`--ssr` 等参数由 unh 按平台拼接，不需要自己传。
 
 `dev h5` 没有传 `--browser` 时，unh 会按 Chrome → Edge → Firefox → Safari 的顺序探测本机已安装的浏览器并传给 HBuilder V（macOS 检查 `/Applications`，Windows 检查默认安装目录），不需要安装 Chrome 或配置 `browsers.config.Chrome.path`。也可以直接指定浏览器，如 `unh dev --browser Edge`。
 

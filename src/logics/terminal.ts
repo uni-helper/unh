@@ -22,10 +22,14 @@ function formatDevOutputBlock(
 `
 }
 
+function formatHmrUpdate(): string {
+  return `${gray(formatTime12Hour())} ${cyan(bold('[vite]'))} ${green('hmr update')}\n`
+}
+
 export const TERMINAL_OUTPUT_PROCESSORS = [
   {
     from: 'Watching for changes',
-    to: () => `${gray(formatTime12Hour())} ${cyan(bold('[vite]'))} ${green('hmr update')}\n`,
+    to: formatHmrUpdate,
   },
   {
     from: /运行方式：打开 (.+), 导入 (.+) 运行。\n.*ready in (.+)\n/,
@@ -113,7 +117,7 @@ export function createHBuilderDevOutputProcessor(): HBuilderDevOutputProcessor {
     }
 
     if (plain.includes('Watching for changes')) {
-      return `${gray(formatTime12Hour())} ${cyan(bold('[vite]'))} ${green('hmr update')}`
+      return formatHmrUpdate()
     }
 
     const viteServerMatch = plain.match(HBUILDER_VITE_SERVER_PATTERN)

@@ -1,7 +1,6 @@
 import type { Buffer } from 'node:buffer'
 import type { HBuilderDevOutputProcessor } from './terminal'
 import type { UniHelperConfig } from '@/config/types'
-import type { Platform } from '@/constants'
 import fs from 'node:fs'
 import os from 'node:os'
 import nodePath from 'node:path'
@@ -20,13 +19,11 @@ export interface HBuilderRunResult {
   code: number | null
   signal: NodeJS.Signals | null
   error?: Error
-  stdout?: string
-  stderr?: string
 }
 
 /** uni-app x（HBuilder V）支持的平台，web 会归一成 h5 */
 const UNI_APP_X_PLATFORMS = ['app-android', 'app-ios', 'app-harmony', 'h5', 'mp-weixin'] as const
-const UNI_APP_X_APP_PLATFORMS: readonly string[] = ['app-android', 'app-ios', 'app-harmony']
+export type HBuilderPlatform = typeof UNI_APP_X_PLATFORMS[number] | 'h5:ssr'
 
 const MAC_CLI_SUFFIX = ['Contents', 'Resources', 'app', 'bin', 'cli'] as const
 const WINDOWS_CLI_SUFFIX = ['bin', 'cli.cmd'] as const
@@ -40,7 +37,7 @@ function supportedPlatformsHint(command: HBuilderCommand): string {
 /**
  * 把 unh 平台名归一成 uni-app x 的规范平台并校验当前命令是否支持
  */
-export function resolveHBuilderPlatform(command: HBuilderCommand, platform: string): Platform {
+export function resolveHBuilderPlatform(command: HBuilderCommand, platform: string): HBuilderPlatform {
   const normalized = platform === 'web' ? 'h5' : platform
 
   if (normalized === 'h5:ssr') {
@@ -51,7 +48,7 @@ export function resolveHBuilderPlatform(command: HBuilderCommand, platform: stri
   }
 
   if ((UNI_APP_X_PLATFORMS as readonly string[]).includes(normalized)) {
-    return normalized as Platform
+    return normalized as HBuilderPlatform
   }
 
   throw new Error(`uni-app x 不支持平台 ${platform}，${command} 支持的平台：${supportedPlatformsHint(command)}`)
@@ -126,7 +123,7 @@ function hasBrowserArg(args: string[]): boolean {
  */
 export function composeHBuilderArgs(
   command: HBuilderCommand,
-  platform: Platform,
+  platform: HBuilderPlatform,
   rawArgs: string[],
   projectPath: string,
 ): string[] {
@@ -134,9 +131,6 @@ export function composeHBuilderArgs(
 
   if (command === 'dev') {
     const hbuilderPlatform = platform === 'h5' ? 'web' : platform
-    if (hbuilderPlatform !== 'web' && hbuilderPlatform !== 'mp-weixin' && !UNI_APP_X_APP_PLATFORMS.includes(hbuilderPlatform)) {
-      throw new Error(`uni-app x 不支持平台 ${platform}，dev 支持的平台：${supportedPlatformsHint('dev')}`)
-    }
     const browserArgs: string[] = []
     if (hbuilderPlatform === 'web' && !hasBrowserArg(extraArgs)) {
       const browser = resolveDefaultHBuilderBrowser()
@@ -147,19 +141,13 @@ export function composeHBuilderArgs(
     return ['launch', hbuilderPlatform, '--project', projectPath, ...browserArgs, ...extraArgs]
   }
 
-  if (platform === 'h5') {
-    return ['publish', 'h5', '--project', projectPath, ...extraArgs]
-  }
   if (platform === 'h5:ssr') {
     return ['publish', 'h5', '--project', projectPath, '--ssr', 'true', ...extraArgs]
   }
-  if (platform === 'mp-weixin') {
-    return ['publish', 'mp-weixin', '--project', projectPath, ...extraArgs]
-  }
-  if (UNI_APP_X_APP_PLATFORMS.includes(platform)) {
+  if (platform.startsWith('app-')) {
     return ['publish', platform, '--type', 'appResource', '--project', projectPath, ...extraArgs]
   }
-  throw new Error(`uni-app x 不支持平台 ${platform}，build 支持的平台：${supportedPlatformsHint('build')}`)
+  return ['publish', platform, '--project', projectPath, ...extraArgs]
 }
 
 /**
@@ -232,10 +220,8 @@ export function resolveHBuilderCliPath(hbuilder?: UniHelperConfig['hbuilder']): 
 
 interface HBuilderSpawnOptions {
   cwd: string
-  stdio: 'inherit' | 'pipe'
-  /** 是否把子进程输出转发到当前终端，默认 true */
+  /** 仅项目导入时缓存输出，失败后回显；持续运行的命令直接转发 */
   forwardOutput?: boolean
-  /** 逐行处理 stdout 后再转发（仅在 pipe 且转发时生效） */
   stdoutProcessor?: HBuilderDevOutputProcessor
   onStdoutChunk?: (chunk: string) => void
 }
@@ -249,12 +235,12 @@ interface HBuilderSpawnResult {
 }
 
 function spawnHBuilder(cliPath: string, args: string[], options: HBuilderSpawnOptions): Promise<HBuilderSpawnResult> {
-  const { cwd, stdio, forwardOutput = true, stdoutProcessor, onStdoutChunk } = options
+  const { cwd, forwardOutput = true, stdoutProcessor, onStdoutChunk } = options
 
   return new Promise((resolve) => {
     const child = spawn(cliPath, args, {
       cwd,
-      stdio,
+      stdio: 'pipe',
       env: process.env,
     })
 
@@ -271,26 +257,28 @@ function spawnHBuilder(cliPath: string, args: string[], options: HBuilderSpawnOp
       }
     }
 
-    if (stdio === 'pipe') {
-      child.stdout?.on('data', (chunk: Buffer) => {
-        const text = chunk.toString()
+    child.stdout?.on('data', (chunk: Buffer) => {
+      const text = chunk.toString()
+      if (forwardOutput) {
+        const output = stdoutProcessor ? stdoutProcessor.process(text) : text
+        if (output) {
+          process.stdout.write(output)
+        }
+      }
+      else {
         stdout += text
-        if (forwardOutput) {
-          const output = stdoutProcessor ? stdoutProcessor.process(text) : text
-          if (output) {
-            process.stdout.write(output)
-          }
-        }
-        onStdoutChunk?.(text)
-      })
-      child.stderr?.on('data', (chunk: Buffer) => {
-        const text = chunk.toString()
+      }
+      onStdoutChunk?.(text)
+    })
+    child.stderr?.on('data', (chunk: Buffer) => {
+      const text = chunk.toString()
+      if (forwardOutput) {
+        process.stderr.write(text)
+      }
+      else {
         stderr += text
-        if (forwardOutput) {
-          process.stderr.write(text)
-        }
-      })
-    }
+      }
+    })
 
     child.on('error', (error) => {
       flushOutput()
@@ -305,31 +293,22 @@ function spawnHBuilder(cliPath: string, args: string[], options: HBuilderSpawnOp
 }
 
 async function openHBuilderProject(cliPath: string, projectPath: string): Promise<HBuilderRunResult> {
-  const result = await spawnHBuilder(cliPath, ['project', 'open', '--path', projectPath], {
+  const { stdout, stderr, ...result } = await spawnHBuilder(cliPath, ['project', 'open', '--path', projectPath], {
     cwd: projectPath,
-    stdio: 'pipe',
     forwardOutput: false,
   })
 
   const ok = !result.error && result.code === 0
   if (!ok) {
-    if (result.stdout) {
-      process.stdout.write(result.stdout)
+    if (stdout) {
+      process.stdout.write(stdout)
     }
-    if (result.stderr) {
-      process.stderr.write(result.stderr)
+    if (stderr) {
+      process.stderr.write(stderr)
     }
   }
 
-  return {
-    ok,
-    stage: 'open',
-    code: result.code,
-    signal: result.signal,
-    error: result.error,
-    stdout: result.stdout,
-    stderr: result.stderr,
-  }
+  return { ...result, ok, stage: 'open' }
 }
 
 /**
@@ -350,51 +329,27 @@ export async function runHBuilderDev(
     return openResult
   }
 
-  let started = false
-  let startedPromise: Promise<void> | undefined
+  let started: Promise<void> | undefined
   let outputTail = ''
-  const stdoutProcessor = createHBuilderDevOutputProcessor()
 
-  const result = await spawnHBuilder(cliPath, args, {
+  const { code, signal, error } = await spawnHBuilder(cliPath, args, {
     cwd: projectPath,
-    stdio: 'pipe',
-    stdoutProcessor,
+    stdoutProcessor: createHBuilderDevOutputProcessor(),
     onStdoutChunk: (chunk) => {
       if (started) {
         return
       }
-      outputTail = (outputTail + chunk).slice(-1024)
+      outputTail += chunk
       if (outputTail.includes(TERMINAL_DEV_FLAG)) {
-        started = true
-        startedPromise = Promise.resolve(onStarted())
+        started = Promise.resolve().then(onStarted)
       }
+      outputTail = outputTail.slice(-(TERMINAL_DEV_FLAG.length - 1))
     },
   })
 
-  if (startedPromise) {
-    await startedPromise
-  }
+  await started
 
-  if (result.error || !started || result.code !== 0) {
-    return {
-      ok: false,
-      stage: 'command',
-      code: result.code,
-      signal: result.signal,
-      error: result.error,
-      stdout: result.stdout,
-      stderr: result.stderr,
-    }
-  }
-
-  return {
-    ok: true,
-    stage: 'command',
-    code: result.code,
-    signal: result.signal,
-    stdout: result.stdout,
-    stderr: result.stderr,
-  }
+  return { ok: !!started && !error && code === 0, stage: 'command', code, signal, error }
 }
 
 /**
@@ -412,20 +367,9 @@ export async function runHBuilderBuild(
     return openResult
   }
 
-  const result = await spawnHBuilder(cliPath, args, {
-    cwd: projectPath,
-    stdio: 'pipe',
-  })
+  const { code, signal, error } = await spawnHBuilder(cliPath, args, { cwd: projectPath })
 
-  return {
-    ok: !result.error && result.code === 0,
-    stage: 'command',
-    code: result.code,
-    signal: result.signal,
-    error: result.error,
-    stdout: result.stdout,
-    stderr: result.stderr,
-  }
+  return { ok: !error && code === 0, stage: 'command', code, signal, error }
 }
 
 /**
