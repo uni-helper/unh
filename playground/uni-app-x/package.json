@@ -1,0 +1,15 @@
+{
+  "name": "playground-uni-app-x",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "unh dev",
+    "dev:mp-weixin": "unh dev mp-weixin",
+    "build": "unh build",
+    "build:mp-weixin": "unh build mp-weixin",
+    "build:app-android": "unh build app-android"
+  },
+  "devDependencies": {
+    "@uni-helper/unh": "workspace:*"
+  }
+}

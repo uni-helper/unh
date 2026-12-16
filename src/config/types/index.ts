@@ -45,6 +45,18 @@ export interface HookOptions {
 export type CliPathConfig = string | PlatformSpecificString
 
 /**
+ * HBuilder V 配置
+ * uni-app x 项目（根目录 manifest.json 含 `uni-app-x` 字段）通过 HBuilder V CLI 运行和发行
+ */
+export interface HBuilderConfig {
+  /**
+   * HBuilder V CLI 可执行文件路径
+   * 支持字符串或按 macOS / Windows 分别配置；未配置时依次尝试环境变量 HBUILDERV_HOME 与默认安装位置
+   */
+  cliPath?: CliPathConfig
+}
+
+/**
  * uni 助手配置
  */
 export interface UniHelperConfig {
@@ -147,6 +159,11 @@ export interface UniHelperConfig {
      */
     cliPath?: Record<MPPlatform, CliPathConfig>
   }
+  /**
+   * HBuilder V 配置
+   * 仅 uni-app x 项目生效
+   */
+  hbuilder?: HBuilderConfig
   /**
    * 小程序部署配置，由 `@uni-helper/deploy` 提供的 `unh deploy` 命令读取。
    *

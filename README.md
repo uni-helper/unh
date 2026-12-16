@@ -41,6 +41,8 @@
 
 unh 在 `dev` / `build` 之前先在子进程里跑一次 vite 的 `resolveConfig`，只触发插件初始化钩子、不进打包阶段，让插件把真实的 `pages.json`、`manifest.json`、`uni-pages.d.ts` 写到磁盘，然后再执行 `uni` 命令。
 
+`uni-app x` 项目（根目录 `manifest.json` 含 `uni-app-x` 字段）不走 `uni` CLI：unh 会通过 HBuilder V 的 headless CLI 执行 `cli launch` / `cli publish`，详见 [uni-app x](#uni-app-x)。
+
 `unh deploy` 基于 [`@uni-helper/deploy`](https://github.com/uni-helper/deploy) 上传小程序体验版、生成预览二维码或打开开发者工具。
 
 ## 安装
@@ -115,6 +117,8 @@ pnpm dev wx
 
 `[platform]` 省略时取 `platform.default`；写别名会先解析成完整平台名。其余参数原样透传给 `uni`，所以 `unh build mp-weixin --mode uat` 等于 `uni build -p mp-weixin --mode uat`。`h5:ssr` 例外：uni 的 SSR 是 `--ssr` 开关，没有这个平台，所以它会被拼成 `uni build -p h5 --ssr`。
 
+uni-app x 项目不做预生成，`unh dev` / `unh build` 会转成 HBuilder V CLI 的 `launch` / `publish`：`dev` 对 `h5`、`web` 执行 `cli launch web --project <项目绝对路径>`；`build` 对 `h5` 执行 `cli publish h5`（`h5:ssr` 追加 `--ssr true`）、`mp-weixin` 执行 `cli publish mp-weixin`、`app-android` / `app-ios` / `app-harmony` 执行 `cli publish <platform> --type appResource`。支持的平台是 `app-android`、`app-ios`、`app-harmony`、`h5`（`web`）、`mp-weixin`，其他平台直接报错，`h5:ssr` 只支持 `build`。`-m` / `--mode` 只给 unh 加载环境变量，不会传给 HBuilder V；其余参数按 HBuilder V CLI 的参数透传（如 `unh dev web --browser Chrome`、`unh build h5 --sourceMap`），平台参数请紧跟命令（`unh dev h5 --mode uat`）。
+
 ## 配置
 
 | 配置 | 类型 | 默认值 | 说明 |
@@ -124,6 +128,7 @@ pnpm dev wx
 | `hooks` | `{ prepare, dev, onDevAfter, build, onBuildAfter }` | — | 命令前后执行的自定义逻辑 |
 | `env` | `true` 或选项对象 | 不开启 | 按平台和模式加载环境变量，并生成类型声明 |
 | `devtools` | `{ open, cliPath }` | `open: false` | 自动打开小程序开发者工具 |
+| `hbuilder` | `{ cliPath }` | 自动探测 | uni-app x 使用的 HBuilder V CLI 路径 |
 | `deploy` | `DeployUserConfig` | — | 部署配置，字段与 `@uni-helper/deploy` 完全一致 |
 
 完整示例：
@@ -164,6 +169,31 @@ export default defineConfig({
 - `autoGenerate` 已经废弃，配了不会有任何效果，只会输出一条提示删除的警告。
 
 各配置项的详细说明见[完整文档](https://uni-helper.js.org/unh)：[平台别名](https://uni-helper.js.org/unh/alias)、[自定义 hooks](https://uni-helper.js.org/unh/hooks)、[环境变量](https://uni-helper.js.org/unh/env)、[小程序开发者工具](https://uni-helper.js.org/unh/devtools)。
+
+## uni-app x
+
+根目录 `manifest.json` 含顶层 `"uni-app-x"` 字段的项目会被识别为 uni-app x：`unh dev` / `unh build` 改为调用 HBuilder V 的 CLI（需要 HBuilder V 5.36+，仅支持 macOS 和 Windows），现有 uni-app 项目不受影响。uni-app x 项目不做 ESM 校验（`package.json` 不要求 `type: module`），也不执行 pages / manifest 预生成；平台别名、`hooks`、`env` 加载照常生效，hooks 与 env 拿到的平台名是归一后的 `h5`。
+
+HBuilder V CLI 路径按以下顺序确定，找到即用：
+
+1. `unh.config.ts` 的 `hbuilder.cliPath`（字符串，或 `{ mac, windows }` 分别配置）
+2. 环境变量 `HBUILDERV_HOME`（指向 HBuilder V 的 `bin` 目录，拼接 `cli` / `cli.cmd`）
+3. 默认安装位置：macOS 的 `/Applications/HBuilderV.app`、`/Applications/HBuilderV-Alpha.app`（含 `~/Applications`），Windows 通过卸载注册表查找
+
+前两项属于显式配置，文件不存在时会直接报错，不会回退到自动探测。unh 只检查 CLI 文件是否存在，不检查版本；登录 DCloud 账号、配置微信开发者工具路径、发行前登录等都在 HBuilder V 中完成。
+
+```ts
+export default defineConfig({
+  hbuilder: {
+    cliPath: {
+      mac: '/Applications/HBuilderV.app/Contents/Resources/app/bin/cli',
+      windows: 'C:\\HBuilderV\\bin\\cli.cmd',
+    },
+  },
+})
+```
+
+执行 `dev` / `build` 前会先执行 `cli project open --path <项目绝对路径>` 导入项目；`cli launch` 以退出码 0 视为启动完成，随后执行 `onDevAfter`，`cli publish` 以退出码 0 视为构建成功，失败时跳过 `onBuildAfter` 并设置非零退出码。unh 会转发 HBuilder V 的原始输出；命令行里的 `--project`、`--type`、`--ssr` 等参数由 unh 按平台拼接，不需要自己传。
 
 ## 部署
 
@@ -216,7 +246,7 @@ function defineConfig(config: UniHelperConfig): UniHelperConfig
 
 ### 类型
 
-`UniHelperConfig`、`HookOptions`、`PlatformAlias`、`CliPathConfig`、`ManifestOptions` 从包入口导出：
+`UniHelperConfig`、`HookOptions`、`PlatformAlias`、`CliPathConfig`、`ManifestOptions`、`HBuilderConfig` 从包入口导出：
 
 ```ts
 import type { HookOptions, UniHelperConfig } from '@uni-helper/unh'

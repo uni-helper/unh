@@ -1,0 +1,9 @@
+<script setup>
+  onLaunch(() => {
+    console.log('uni-app x demo launch')
+  })
+</script>
+
+<style>
+  /* 每个页面公共 css */
+</style>

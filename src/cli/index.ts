@@ -2,7 +2,7 @@
 
 import process from 'node:process'
 import { cac } from 'cac'
-import { assertEsmProject, getRawOptions } from '@/logics'
+import { assertEsmProject, getRawOptions, isUniAppXProject } from '@/logics'
 import { version } from '../../package.json'
 import {
   customHelp,
@@ -21,8 +21,10 @@ import { getCliConfig, loadCliConfig } from './config'
  */
 async function main(): Promise<void> {
   try {
-    // 仅支持 ESM 项目，CJS 环境在任何命令执行前直接中断
-    assertEsmProject()
+    // ESM 校验只针对 uni-app 的 vite 预生成流程，uni-app x 项目由 HBuilder V 处理
+    if (!isUniAppXProject()) {
+      assertEsmProject()
+    }
     await loadCliConfig()
     const defaultPlatform = getCliConfig()?.platform?.default || 'h5'
     const cli = cac('unh')

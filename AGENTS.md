@@ -9,7 +9,7 @@
 - **构建**：tsdown（catalog `cli`）。`tsdown.config.ts` 有两个 entry（`index: 'src/index.ts'`、`cli: 'src/cli/index.ts'`），`dts: true`、`fixedExtension: true`、`clean: true`，产物是 `dist/index.mjs`、`dist/index.d.mts`、`dist/cli.mjs`、`dist/cli.d.mts`。
 - **发布面**：`exports` 只有 `.`（`./dist/index.mjs`）和 `./package.json`；`bin` 是 `unh` → `dist/cli.mjs`；`files: ["dist"]`；`sideEffects: false`；`prepublishOnly` 先跑 `pnpm build`。运行时导出只有 `defineConfig`，类型导出 `UniHelperConfig`、`HookOptions`、`PlatformAlias`、`CliPathConfig`、`ManifestOptions`（由 `src/config/index.ts` 的 `export * from './types'` 带出）。
 - **依赖**：全部走 `pnpm-workspace.yaml` 的 catalog，`package.json` 里写 `catalog:`。catalog 的分工：默认 catalog 放主包运行时依赖，`cli` 放构建与 lint 工具，`testing` 放 vitest，`types` 放 `@types/*`，`uni-app` 放 playground 整套 uni-app 依赖（`@dcloudio/*` 必须用同一份快照，`vue`、`vite` 跟着编译器版本走）。新增依赖先看能不能塞进现有 catalog，不要在 `package.json` 里写具体版本。`@uni-helper/deploy` 是 `unh deploy` 唯一的 SDK 依赖，其他命令不加载它。`deps.neverBundle` 里列了 `@antfu/utils`，但它不在依赖里，改 tsdown 配置时留意这一行是否还有意义。
-- **workspace**：`pnpm-workspace.yaml` 的 `packages` 列了 `playground`、`docs`、`packages/*`、`examples/*`，实际只有 `playground/` 存在；发布包在仓库根目录。
+- **workspace**：`pnpm-workspace.yaml` 的 `packages` 列了 `playground/uni-app`、`playground/uni-app-x`、`docs`、`packages/*`、`examples/*`，实际只有 `playground/uni-app/`（uni-app 示例）和 `playground/uni-app-x/`（独立的 uni-app x 示例，通过 HBuilder V CLI 运行）存在；发布包在仓库根目录。
 - **发布**：`bumpp` 升版本打 `v*` tag，`.github/workflows/release.yml` 复用 `sxzz/workflows` 的 release 工作流（`publish: true`，OIDC）。
 - **使用前提**：`unh` 只跑在 ESM 项目里，`assertEsmProject()` 在 CLI 入口做检查，非 ESM 直接 `process.exit(1)`。
 
@@ -25,11 +25,13 @@ pnpm test                              # vitest，watch 模式
 pnpm vitest run                        # 只跑一遍
 pnpm vitest run test/deploy.test.ts    # 只跑单个文件
 pnpm typecheck                         # tsc，只做类型检查不出产物
-pnpm -C playground run dev             # unh dev，playground 默认平台 mp-weixin
-pnpm -C playground run dev:mode        # unh dev --mode dev
-pnpm -C playground run build           # unh build
-pnpm -C playground run build:mode      # unh build --mode uat
-pnpm -C playground run type-check      # vue-tsc --noEmit
+pnpm -C playground/uni-app run dev           # unh dev，uni-app 示例默认平台 mp-weixin
+pnpm -C playground/uni-app run dev:mode      # unh dev --mode dev
+pnpm -C playground/uni-app run build         # unh build
+pnpm -C playground/uni-app run build:mode    # unh build --mode uat
+pnpm -C playground/uni-app run type-check    # vue-tsc --noEmit
+pnpm -C playground/uni-app-x run dev         # uni-app x 示例：unh dev，默认 h5，实际执行 HBuilder V cli launch web
+pnpm -C playground/uni-app-x run build       # uni-app x 示例：unh build，实际执行 cli publish h5（需登录 HBuilder V）
 pnpm release                           # bumpp：升版本 + commit + tag + push（维护者用）
 ```
 

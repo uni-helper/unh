@@ -27,7 +27,9 @@
 │   ├── logics/                 # 平台别名、uni 子进程、env、预生成、部署、ESM 校验
 │   └── utils/                  # 时间格式化、logger、JSON 文件写入
 ├── test/                       # vitest 用例
-├── playground/                 # uni-app 集成示例（workspace 成员，不发布）
+├── playground/                 # 集成示例（workspace 成员，不发布）
+│   ├── uni-app/                # uni-app 示例
+│   └── uni-app-x/              # uni-app x 示例（通过 HBuilder V CLI 运行和发行）
 ├── tsdown.config.ts            # 构建配置
 ├── vitest.config.ts            # 把 @ 别名指向 src
 ├── pnpm-workspace.yaml         # workspace 与 catalog
@@ -44,17 +46,19 @@ pnpm dev            # tsdown --watch src，改完自动重建 dist
 pnpm build          # 产出 dist/index.mjs、dist/cli.mjs 和对应的 .d.mts
 ```
 
-`playground/` 是真实的 uni-app 项目，通过 `workspace:*` 引用本包并读 `dist/`，所以改完 `src/` 要先跑 `pnpm dev` 或 `pnpm build` 才能在 playground 里看到效果。
+`playground/` 下有两个并列的独立示例：`playground/uni-app/` 是真实的 uni-app 项目，`playground/uni-app-x/` 是 uni-app x（蒸汽模式）项目（`unh dev/build` 会通过 HBuilder V CLI 执行，需要本机装有 HBuilder V 5.36+）。两者都通过 `workspace:*` 引用本包并读 `dist/`，所以改完 `src/` 要先跑 `pnpm dev` 或 `pnpm build` 才能看到效果。
 
 ```bash
-pnpm -C playground run dev         # unh dev，playground 的默认平台是 mp-weixin
-pnpm -C playground run dev:mode    # unh dev --mode dev
-pnpm -C playground run build       # unh build
-pnpm -C playground run build:mode  # unh build --mode uat
-pnpm -C playground run type-check  # vue-tsc --noEmit
+pnpm -C playground/uni-app run dev         # unh dev，uni-app 示例的默认平台是 mp-weixin
+pnpm -C playground/uni-app run dev:mode    # unh dev --mode dev
+pnpm -C playground/uni-app run build       # unh build
+pnpm -C playground/uni-app run build:mode  # unh build --mode uat
+pnpm -C playground/uni-app run type-check  # vue-tsc --noEmit
+pnpm -C playground/uni-app-x run dev       # uni-app x 示例：unh dev，默认 h5，实际执行 HBuilder V cli launch web
+pnpm -C playground/uni-app-x run build     # uni-app x 示例：unh build，实际执行 cli publish h5（需登录 HBuilder V）
 ```
 
-`playground/unh.config.ts` 打开了 hooks、env 和 devtools，验证这几块功能时改它。
+`playground/uni-app/unh.config.ts` 打开了 hooks、env 和 devtools，验证这几块功能时改它；`playground/uni-app-x/unh.config.ts` 演示平台别名和 hooks。
 
 ## 依赖版本管理
 

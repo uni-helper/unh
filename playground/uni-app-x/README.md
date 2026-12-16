@@ -1,0 +1,30 @@
+# playground / uni-app x
+
+`playground` 下两个并列的独立示例之一：uni-app x（蒸汽模式）项目，用来体验 `unh` 对 uni-app x 的支持。同级目录 `playground/uni-app/` 是原有的 uni-app 项目，本目录是独立的 uni-app x 项目。
+
+uni-app x 只支持根目录结构，所以这里根目录直接是 `manifest.json`、`pages.json`、`App.uvue`、`main.ts`，`unh` 读取根目录 `manifest.json` 里的 `uni-app-x` 字段即可自动识别，不需要 `unh.config.ts` 里额外开关（当前配置只演示平台别名和 hooks）。`package.json` 也故意没有 `"type": "module"`，用来验证 uni-app x 项目不会被 ESM 校验拦截。
+
+## 运行
+
+需要 macOS / Windows 上安装 HBuilder V 5.36+。`unh` 会按 `hbuilder.cliPath` → `HBUILDERV_HOME` → 默认安装位置的顺序寻找 HBuilder V CLI，也会在启动前自动执行 `cli project open`。
+
+在仓库根目录先构建 `unh`（playground 消费的是 `dist/`）：
+
+```bash
+pnpm install
+pnpm build
+```
+
+然后运行：
+
+```bash
+pnpm -C playground/uni-app-x dev                # unh dev，默认 h5，实际执行 cli launch web
+pnpm -C playground/uni-app-x dev:mp-weixin      # 需要先在 HBuilder V 中配置微信开发者工具路径
+pnpm -C playground/uni-app-x build              # unh build h5，实际执行 cli publish h5（需要登录 HBuilder V）
+pnpm -C playground/uni-app-x build:mp-weixin
+pnpm -C playground/uni-app-x build:app-android  # 生成本地打包 App 资源（需要 AppID）
+```
+
+`pnpm -C playground/uni-app-x dev w` 也会被 `unh.config.ts` 里的别名解析成 `h5`。`dev` 的 `onDevAfter` 会在 `cli launch` 输出 `ready in` 后触发；`build` 的 `onBuildAfter` 只在构建成功后触发。
+
+更完整的平台映射、配置和实测行为见仓库根目录 [README](../../README.md) 的「uni-app x」章节。

@@ -6,7 +6,8 @@ trustPolicy: off
 shellEmulator: true
 
 packages:
-  - playground
+  - playground/uni-app
+  - playground/uni-app-x
   - docs
   - packages/*
   - examples/*
