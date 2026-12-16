@@ -46,11 +46,11 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu / m
 | `src/cli/config.ts` | `loadCliConfig()` 用 unconfig 读 `unh.config` 并返回本次命令的配置，遇到 `autoGenerate` 时输出废弃警告。配置与项目识别结果通过 `CliContext` 传递。 |
 | `src/cli/commands/` | `compile.ts` 统一处理 dev / build 的平台、环境变量和钩子。其余文件处理部署、平台清单与中文帮助。prepare 和 info 直接在 `run.ts` 里调用安装钩子和 `runPkg()`。 |
 | `src/logics/` | 不接触 cac 的逻辑层。`project.ts` 使用 jsonu 识别 uni-app x 与目标平台的蒸汽模式。`hbuilder/` 管理 HBuilder V 的路径和参数、项目导入、运行状态和产物检查。 |
-| `src/logics/cli.ts` | `executeUniCommandOnDev` 和 `executeUniCommandOnBuild` 负责普通 uni-app 的子进程。开发时通过回调传出小程序输出目录。 |
+| `src/logics/cli.ts` | `executeUniCommandOnDev` 和 `executeUniCommandOnBuild` 负责普通 uni-app 的子进程。开发时通过回调传出小程序输出目录；子进程在就绪前退出或启动失败时 reject；构建失败或非零退出时抛错。`getRawOptions(argv, platform)` 跳过选项值并删除平台位置参数。 |
 | `src/logics/pregen.ts` | `preGenerateConfigFiles(platform)`：`process.execPath --input-type=module -e '<script>'` 起子进程跑 vite `resolveConfig`，让插件在 `configResolved` 里写盘；env 注入 `UNI_PLATFORM`（`@uni-helper/uni-env` 在模块导入时就读它），`h5:ssr` 按 `h5` 注入，否则 pages.json 会被写成非法的 `#ifdef H5:SSR`。没装 pages / manifest 插件直接 return。装了 manifest 插件时先给 `manifest.json` 写一个 `{}` 占位（uni-app 5.x 在插件工厂阶段就读它），插件没覆盖就删掉；预生成失败只警告。 |
 | `src/logics/deploy.ts` | `resolveDeployPlatforms`、`resolveDeployAction`、`splitDeployTargets`、`resolveDeployConfigFile`、`reportDeployResults`。平台名先过 `resolvePlatformAlias`，再对着 `DEPLOY_PLATFORMS` 校验；动作缺省是 `upload`。 |
 | `src/logics/esm.ts` | `assertEsmProject()`：`loadPackageJSONSync(process.cwd())` 的 `type` 不是 `module` 就报错退出，CJS 会让 vite 走废弃的 CJS Node API，预生成必挂。 |
-| `src/logics/composeCommand.ts` | `runPkg` 按 `npm_config_user_agent` 选 `pnpm dlx` / `yarn dlx` / `bun x` / `npx`，并给非 yarn1 的包名补 `@latest`。`composeUniArgs` 通过 `resolveUniPlatform` 生成参数数组。`formatCommand` 仅用于脱敏回显。 |
+| `src/logics/composeCommand.ts` | `runPkg` 按 `npm_config_user_agent` 选 `pnpm dlx` / `yarn dlx` / `bun x` / `npx`，并给非 yarn1 的包名补 `@latest`；启动失败、被信号终止或非零退出时抛错。`composeUniArgs` 通过 `resolveUniPlatform` 生成参数数组。`formatCommand` 仅用于脱敏回显。 |
 | `src/logics/env.ts` | `loadEnv(platform, mode, envConfig)`：按顺序找 `.env`、`.env.local`、`.env.<mode>`、`.env.<mode>.local`（`usePlatformDir` 时插一层平台子目录），按 `prefixes` 过滤，`expand` 后按需写进 `process.env` 并生成 dts。 |
 | `src/logics/platform.ts` | `resolvePlatformAlias`：线性扫 `alias`，字符串和数组都支持，未命中返回原值，不校验是否属于 `PLATFORM`。`resolveUniPlatform`：把 unh 平台名翻成 uni 能认的 `{ platform, args }`，`h5:ssr` → `{ platform: 'h5', args: ['--ssr'] }`，其余原样返回。 |
 | `src/logics/terminal.ts` | `formatUniDevOutput` 重写 uni 的终端输出（例如把 `Watching for changes` 换成带时间戳的 `hmr update`，重排 `ready in` 那段），匹配成功后通过回调传出目录；`createHBuilderDevOutputProcessor` 逐行处理 uni-app x 的 dev 输出，去掉 HBuilder V 的 `HH:mm:ss.SSS ` 时间前缀、套用 `HBUILDER_SKIP_OUTPUTS` 并复用同一套 vite / `ready in` 样式。去 ANSI 用 `node:util` 的 `stripVTControlCharacters`，不要引第三方包。 |
@@ -58,18 +58,18 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu / m
 | `src/constants/platform.ts` | `PLATFORM_DESCRIPTIONS` 保存平台中文说明，`Platform`、`MPPlatform` 与普通项目的 `unh platform` 清单均从这里派生。 |
 | `src/constants/deploy.ts` | 根据部署 SDK 的平台与动作类型维护中文标签，派生命令帮助和校验清单。这里只导入类型，避免提前加载 SDK。 |
 | `src/constants/terminal.ts` | `TERMINAL_SKIP_OUTPUTS`（整段丢弃的输出）、`HBUILDER_SKIP_OUTPUTS`（HBuilder V 额外丢弃的编译提示）与 `TERMINAL_DEV_FLAG`（`'ready in'`）。 |
-| `src/config/` | `defineConfig`（原样返回参数）与 `UniHelperConfig` 等对外类型，配置项默认值的注释都写在类型上。`autoGenerate` 类型还在但标了 `@deprecated`，留着只为兼容。 |
+| `src/config/` | `defineConfig`（原样返回参数）与 `UniHelperConfig` 等对外类型，配置项默认值的注释都写在类型上。`devtools.cliPath` 允许只配置部分平台。`autoGenerate` 类型还在但标了 `@deprecated`，留着只为兼容。 |
 | `src/utils/` | `ensureJsonSync`（不存在才写）、`formatTime12Hour`、`logger`（consola，关掉日期）。`findSoftware.ts` 在 Windows 查注册表（PowerShell `-EncodedCommand`）和兼容性助手，输出按 GBK 解码。在 macOS 查 `/Applications` 与 `~/Applications`。 |
 
 普通 uni-app 的 `unh dev` / `unh build` 顺序为 ESM 校验 → 读配置 → 解析平台（含别名）→ 加载 env → `composeUniArgs` → `preGenerateConfigFiles` → 前置 hook → 执行 uni 命令 → 后置 hook。uni-app x 先校验 HBuilder V 参数与 CLI 路径，再加载 env，跳过预生成。
 
 几个改动时容易踩的点：
 
-- **dev 和 build 执行子进程的方式不同。** `executeUniCommandOnDev` 用 `stdio: 'pipe'`，在 stdout 里匹配到 `ready in` 就 resolve，`onDevAfter` 因此只触发一次；匹配不到就永远不 resolve（dev server 一直跑，属于正常状态）。`executeUniCommandOnBuild` 用 `cross-spawn` 的 `sync` + `stdio: 'inherit'`，命令结束后才跑 `onBuildAfter`。
+- **dev 和 build 执行子进程的方式不同。** `executeUniCommandOnDev` 用 `stdio: 'pipe'`，在 stdout 里匹配到 `ready in` 就 resolve，`onDevAfter` 因此只触发一次；子进程在就绪前退出或启动失败时 reject。`executeUniCommandOnBuild` 用 `cross-spawn` 的 `sync` + `stdio: 'inherit'`，命令失败或非零退出时抛错，成功结束后才跑 `onBuildAfter`。
 - **预生成必须在此之前设置 `UNI_PLATFORM`。** `@uni-helper/uni-env` 在模块导入时就把平台定成常量，所以 `pregen.ts` 把它塞进子进程的 env，父进程不共享。
 - **子进程 env 里强制写了 `FORCE_COLOR: true` 和 `UNI_HBUILDERX_LANGID: 'zh-CN'`**，改这块会影响 uni 的输出格式和语言。
 - **执行命令时保留原始参数数组**，含空格的值也只占一个参数。回显使用脱敏后的字符串。
-- **剥离平台参数时使用用户输入的原名**。`runCli` 比较 `argv[3]` 和 cac 解析的平台后再切分参数，提前解析别名会让平台参数被重复带给 uni。
+- **剥离平台参数时使用用户输入的原名**。`getRawOptions(argv, platform)` 跳过选项值并删除平台位置参数，选项写在平台前也不会重复传递平台。uni-app x 仍要求平台名紧跟在命令后面，`runCli` 会在 `argv[3]` 不一致时报错。
 - **部署 SDK 是动态 import 的**（`handleDeployCommand` 里 `await import('@uni-helper/deploy')`），别把它挪到文件顶层，否则每个 `unh dev` 都要加载二维码相关依赖。部署失败走 `process.exitCode = 1`，不抛异常。
 - **`loadEnv` 里 `mode === 'local'` 直接抛错**，这是 dotenv 的模式名冲突，不是 bug。
 - **`openMPDevtools`** 要求 `devtools.open` 为真且当前平台以 `mp` 开头。微信工具启动前仅在缺少 `project.config.json` 时补一个（`appid: 'touristappid'`）。

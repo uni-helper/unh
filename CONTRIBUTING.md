@@ -95,12 +95,12 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu、m
 - `test/deploy.test.ts`、`test/deploy-command.test.ts`：部署平台/动作解析与命令组装，`@uni-helper/deploy` 的 `deploy` 用 mock 替换。
 - `test/pregen.test.ts`：mock `cross-spawn` 和 `local-pkg`，断言预生成脚本调用参数、失败时的降级行为，以及 `manifest.json` 占位的写入与清理。
 - `test/esm.test.ts`：mock `local-pkg` 的 `loadPackageJSONSync`，覆盖 ESM、CJS、缺 `package.json` 三种情况。
-- `test/config.test.ts`：mock `unconfig`，断言 `autoGenerate` 废弃警告。
+- `test/config.test.ts`：mock `unconfig`，断言 `autoGenerate` 废弃警告和 `devtools.cliPath` 部分配置类型。
 - `test/parser.test.ts` 覆盖平台别名、SSR 参数组装和日志脱敏。
-- `test/env.test.ts` 使用临时目录验证环境变量合并、展开和类型声明。
+- `test/env.test.ts` 使用临时目录验证环境变量合并、展开和类型声明，覆盖非法标识符键名。
 - `test/devtools.test.ts` 和 `test/findSoftware.test.ts` 覆盖微信工具启动、安装路径探测与错误提示。
 - `test/project.test.ts` 使用真实的 `@uni-helper/jsonu` 验证项目识别和条件编译。
-- `test/cli-run.test.ts` 从 cac 入口验证参数透传、命令回显、平台清单与钩子时机。外部子进程使用 mock。
+- `test/cli-run.test.ts` 从 cac 入口验证参数透传、子进程失败处理、命令回显、平台清单与钩子时机。外部子进程使用 mock。
 - `test/hbuilder.test.ts` 覆盖 CLI 探测、命令组装、退出码为 0 的错误、运行状态查询、产物检查与异常处理。
 - `test/terminal.test.ts`：HBuilder V 的 dev 输出处理器，覆盖时间前缀去除、编译提示过滤、`ready in` 样式与跨 chunk 拼接。
 
@@ -115,7 +115,7 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu、m
 5. 命令回显对敏感值脱敏。普通 uni-app 项目通过 `preGenerateConfigFiles()` 触发 vite 插件写入真实配置。
 6. 执行前置 hook、启动子进程，再按各自的就绪或完成条件执行后置 hook。
 
-普通 uni-app 项目的 `composeUniArgs()` 返回参数数组，直接交给 `cross-spawn`。`dev` 通过 `pipe` 接管 stdout，`formatUniDevOutput()` 处理终端输出。首次收到 `ready in` 时执行 `onDevAfter`。`build` 用 `sync` 等待命令结束，再执行 `onBuildAfter`。
+普通 uni-app 项目的 `composeUniArgs()` 返回参数数组，直接交给 `cross-spawn`。`getRawOptions()` 从原始 argv 中移除平台位置参数和选项值边界。`dev` 通过 `pipe` 接管 stdout，`formatUniDevOutput()` 处理终端输出。首次收到 `ready in` 时执行 `onDevAfter`；子进程在就绪前退出时命令失败。`build` 用 `sync` 等待命令结束，命令失败或非零退出时跳过 `onBuildAfter` 并返回非零状态。
 
 uni-app x 项目通过 `@uni-helper/jsonu` 按目标平台读取条件编译配置。蒸汽模式跳过预生成，调用 `src/logics/hbuilder/` 中的运行器。判断成功时同时检查退出码和 CLI 输出，避免导入或发行失败时误触发后置钩子。
 
