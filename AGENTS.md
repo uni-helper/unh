@@ -58,7 +58,7 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu / m
 | `src/constants/platform.ts` | `PLATFORM_DESCRIPTIONS` 保存平台中文说明，`Platform`、`MPPlatform` 与普通项目的 `unh platform` 清单均从这里派生。 |
 | `src/constants/deploy.ts` | 根据部署 SDK 的平台与动作类型维护中文标签，派生命令帮助和校验清单。这里只导入类型，避免提前加载 SDK。 |
 | `src/constants/terminal.ts` | `TERMINAL_SKIP_OUTPUTS`（整段丢弃的输出）、`HBUILDER_SKIP_OUTPUTS`（HBuilder V 额外丢弃的编译提示）与 `TERMINAL_DEV_FLAG`（`'ready in'`）。 |
-| `src/config/` | `defineConfig`（原样返回参数）与 `UniHelperConfig` 等对外类型，配置项默认值的注释都写在类型上。`devtools.cliPath` 允许只配置部分平台。`autoGenerate` 类型还在但标了 `@deprecated`，留着只为兼容。 |
+| `src/config/` | `defineConfig`（原样返回参数）与 `UniHelperConfig` 等对外类型，配置项默认值的注释都写在类型上。`mpDevTools.cliPath` 允许只配置部分平台。`autoGenerate` 类型还在但标了 `@deprecated`，留着只为兼容。 |
 | `src/utils/` | `ensureJsonSync`（不存在才写）、`formatTime12Hour`、`logger`（consola，关掉日期）。`findSoftware.ts` 在 Windows 查注册表（PowerShell `-EncodedCommand`）和兼容性助手，输出按 GBK 解码。在 macOS 查 `/Applications` 与 `~/Applications`。 |
 
 普通 uni-app 的 `unh dev` / `unh build` 顺序为 ESM 校验 → 读配置 → 解析平台（含别名）→ 加载 env → `composeUniArgs` → `preGenerateConfigFiles` → 前置 hook → 执行 uni 命令 → 后置 hook。uni-app x 先校验 HBuilder V 参数与 CLI 路径，再加载 env，跳过预生成。

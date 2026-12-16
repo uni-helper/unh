@@ -26,12 +26,12 @@ describe('loadCliConfig', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('devtools.cliPath 应允许只配置部分平台', () => {
+  it('mpDevTools.cliPath 应允许只配置部分平台', () => {
     const config: UniHelperConfig = {
-      devtools: {
+      mpDevTools: {
         cliPath: { 'mp-weixin': '/path/to/cli' },
       },
     }
-    expect(config.devtools?.cliPath?.['mp-weixin']).toBe('/path/to/cli')
+    expect(config.mpDevTools?.cliPath?.['mp-weixin']).toBe('/path/to/cli')
   })
 })

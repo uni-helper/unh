@@ -95,7 +95,7 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu、m
 - `test/deploy.test.ts`、`test/deploy-command.test.ts`：部署平台/动作解析与命令组装，`@uni-helper/deploy` 的 `deploy` 用 mock 替换。
 - `test/pregen.test.ts`：mock `cross-spawn` 和 `local-pkg`，断言预生成脚本调用参数、失败时的降级行为，以及 `manifest.json` 占位的写入与清理。
 - `test/esm.test.ts`：mock `local-pkg` 的 `loadPackageJSONSync`，覆盖 ESM、CJS、缺 `package.json` 三种情况。
-- `test/config.test.ts`：mock `unconfig`，断言 `autoGenerate` 废弃警告和 `devtools.cliPath` 部分配置类型。
+- `test/config.test.ts`：mock `unconfig`，断言 `autoGenerate` 废弃警告和 `mpDevTools.cliPath` 部分配置类型。
 - `test/parser.test.ts` 覆盖平台别名、SSR 参数组装和日志脱敏。
 - `test/env.test.ts` 使用临时目录验证环境变量合并、展开和类型声明，覆盖非法标识符键名。
 - `test/devtools.test.ts` 和 `test/findSoftware.test.ts` 覆盖微信工具启动、安装路径探测与错误提示。
