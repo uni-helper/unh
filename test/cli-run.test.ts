@@ -79,6 +79,11 @@ describe('从 cac 入口到子进程', () => {
     expect(mocks.spawn).not.toHaveBeenCalled()
   })
 
+  it('info 命令非零退出时把错误传回入口', async () => {
+    mocks.sync.mockReturnValueOnce({ status: 1 })
+    await expect(run('info')).rejects.toThrow('exit code 1')
+  })
+
   it.each([
     ['pnpm/12.0.0 node/v26', 'pnpm', ['dlx', '@create-uni/info@latest']],
     ['yarn/1.22', 'yarn', ['dlx', '@create-uni/info']],
@@ -129,6 +134,32 @@ describe('从 cac 入口到子进程', () => {
       })
       await expect(run('dev')).rejects.toThrow('找不到 uni')
       expect(hooks.onDevAfter).not.toHaveBeenCalled()
+    })
+
+    it('uni dev 子进程在就绪前退出时把错误传回入口', async () => {
+      mocks.spawn.mockImplementationOnce(() => {
+        const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() })
+        queueMicrotask(() => child.emit('close', 1, null))
+        return child
+      })
+      await expect(run('dev')).rejects.toThrow('uni 命令在启动完成前退出（退出码: 1）')
+      expect(hooks.onDevAfter).not.toHaveBeenCalled()
+    })
+
+    it('uni build 非零退出时把错误传回入口，不执行后置钩子', async () => {
+      mocks.sync.mockImplementationOnce(() => ({ status: 0 })).mockImplementationOnce(() => ({ status: 2 }))
+      await expect(run('build')).rejects.toThrow('uni 命令执行失败（退出码: 2）')
+      expect(hooks.onBuildAfter).not.toHaveBeenCalled()
+    })
+
+    it('选项写在平台前时不会重复传递平台参数', async () => {
+      await run('build', '--mode', 'uat', 'mp-weixin')
+      expect(mocks.sync).toHaveBeenLastCalledWith('uni', ['build', '-p', 'mp-weixin', '--mode', 'uat'], expect.anything())
+    })
+
+    it('平台位置参数与选项值相同时只删除位置参数', async () => {
+      await run('build', '--mode', 'mp-weixin', 'mp-weixin')
+      expect(mocks.sync).toHaveBeenLastCalledWith('uni', ['build', '-p', 'mp-weixin', '--mode', 'mp-weixin'], expect.anything())
     })
 
     it('用本次命令的微信工具路径打开去色后的目录，保留原有项目配置', async () => {

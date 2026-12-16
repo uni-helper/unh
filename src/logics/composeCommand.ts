@@ -9,9 +9,13 @@ export function runPkg(name: string) {
   const [command, ...args] = manager === 'pnpm' || manager === 'yarn'
     ? [manager, 'dlx', pkg]
     : manager === 'bun' ? ['bun', 'x', pkg] : ['npx', pkg]
-  const { error } = sync(command, args, { stdio: 'inherit' })
-  if (error)
-    throw new Error(`Error executing command: ${error.message}`)
+  const result = sync(command, args, { stdio: 'inherit' })
+  if (result.error)
+    throw new Error(`Error executing command: ${result.error.message}`)
+  if (result.status !== 0) {
+    const reason = result.signal ? `signal ${result.signal}` : `exit code ${result.status ?? 'unknown'}`
+    throw new Error(`Error executing command: ${reason}`)
+  }
 }
 
 export function composeUniArgs(command: BuildPhase, platform: string, options: string[]) {
