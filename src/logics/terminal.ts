@@ -4,6 +4,7 @@ import { getPackageInfoSync } from 'local-pkg'
 import { HBUILDER_SKIP_OUTPUTS } from '../constants/terminal'
 import { formatTime12Hour } from '../utils/date'
 import { openMPDevtools } from './devtools'
+import { createLineProcessor, HBUILDER_LOG_PREFIX, HBUILDER_READY_PATTERN } from './hbuilder/output'
 
 function formatDevOutputBlock(
   version: string | undefined,
@@ -73,12 +74,10 @@ export function applyOutputProcessors(output: string): string {
   return processedOutput
 }
 
-const HBUILDER_LOG_PREFIX = /^\d{1,2}:\d{2}:\d{2}(?:\.\d{1,3})? /
 const HBUILDER_VERSION_PATTERN = /^HBuilder Version: (.+)$/
 const HBUILDER_RUN_PROMPT_PATTERN = /^运行方式：打开 (.+), 导入 (.+) 运行。$/
 const HBUILDER_VITE_SERVER_PATTERN = /^\s*vite (v\S+) dev server running at:$/
 const HBUILDER_VITE_URL_PATTERN = /^\s*[-*]\s+(Local|Network):\s+(\S+)$/
-const HBUILDER_READY_PATTERN = /^\s*ready in (.+)$/
 
 export interface HBuilderDevOutputProcessor {
   process: (chunk: string) => string
@@ -89,15 +88,14 @@ export interface HBuilderDevOutputProcessor {
  * HBuilder V 的 dev 输出处理：去掉每行的时间前缀、过滤编译提示，
  * 把 vite 启动信息与 ready in 重写成和 uni-app 一致的样式
  */
-export function createHBuilderDevOutputProcessor(): HBuilderDevOutputProcessor {
-  let pending = ''
+export function createHBuilderDevOutputProcessor(onLine?: (line: string) => void): HBuilderDevOutputProcessor {
   let version: string | undefined
   let devtools: string | undefined
   let outputDir: string | undefined
 
-  function processLine(rawLine: string): string | null {
-    const line = rawLine.replace(/\r$/, '').replace(HBUILDER_LOG_PREFIX, '')
-    const plain = stripVTControlCharacters(line)
+  return createLineProcessor((rawLine, plain) => {
+    onLine?.(plain)
+    const line = rawLine.replace(HBUILDER_LOG_PREFIX, '')
 
     const versionMatch = plain.match(HBUILDER_VERSION_PATTERN)
     if (versionMatch) {
@@ -142,33 +140,5 @@ export function createHBuilderDevOutputProcessor(): HBuilderDevOutputProcessor {
     }
 
     return line
-  }
-
-  function formatLine(processed: string): string {
-    return processed.endsWith('\n') ? processed : `${processed}\n`
-  }
-
-  return {
-    process(chunk) {
-      pending += chunk
-      const lines = pending.split('\n')
-      pending = lines.pop() ?? ''
-      let output = ''
-      for (const line of lines) {
-        const processed = processLine(line)
-        if (processed !== null) {
-          output += formatLine(processed)
-        }
-      }
-      return output
-    },
-    flush() {
-      if (!pending) {
-        return ''
-      }
-      const processed = processLine(pending)
-      pending = ''
-      return processed === null ? '' : formatLine(processed)
-    },
-  }
+  })
 }

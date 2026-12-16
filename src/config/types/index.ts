@@ -51,7 +51,8 @@ export type CliPathConfig = string | PlatformSpecificString
 export interface HBuilderConfig {
   /**
    * HBuilder V CLI 可执行文件路径
-   * 支持字符串或按 macOS / Windows 分别配置；未配置时依次尝试环境变量 HBUILDERV_HOME 与默认安装位置
+   * 支持字符串或按 macOS / Windows 分别配置。默认依次尝试 HBUILDERV_HOME、Windows PATH 和默认安装位置。
+   * 显式配置的文件不存在时直接报错。
    */
   cliPath?: CliPathConfig
 }

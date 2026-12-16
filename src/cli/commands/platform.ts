@@ -1,11 +1,29 @@
-import { PLATFORM_DESCRIPTIONS } from '@/constants'
+import type { Platform } from '@/constants'
+import { PLATFORM, PLATFORM_DESCRIPTIONS } from '@/constants'
+import { inspectProject, VDOM_HINT } from '@/logics'
+import { logger } from '@/utils/log'
 
 export function handlePlatformCommand() {
-  // 使用对象数组方式，可以自定义列标题
-  const platformData = Object.entries(PLATFORM_DESCRIPTIONS).map(([platform, description]) => ({
-    平台: platform,
-    描述: description,
-  }))
+  const { type: project, vaporPlatforms } = inspectProject()
+  if (project === 'vdom') {
+    logger.warn(VDOM_HINT)
+    return
+  }
 
-  console.table(platformData)
+  const platforms: Platform[] = project === 'vapor'
+    ? [...vaporPlatforms]
+    : [...PLATFORM]
+  if (vaporPlatforms.includes('h5'))
+    platforms.push('h5:ssr')
+
+  console.table(platforms.map((platform) => {
+    let description: string = PLATFORM_DESCRIPTIONS[platform]
+    if (project === 'vapor' && platform === 'h5') {
+      description += '（别名 web）'
+    }
+    if (project === 'vapor' && platform === 'h5:ssr') {
+      description += '（仅支持 build）'
+    }
+    return { 平台: platform, 描述: description }
+  }))
 }

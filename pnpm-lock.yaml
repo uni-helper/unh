@@ -183,6 +183,9 @@ catalogs:
     '@uni-helper/deploy':
       specifier: ^0.1.0
       version: 0.1.0
+    '@uni-helper/jsonu':
+      specifier: ^0.1.1
+      version: 0.1.1
     cac:
       specifier: ^7.1.0
       version: 7.1.0
@@ -338,6 +341,9 @@ importers:
       '@uni-helper/deploy':
         specifier: 'catalog:'
         version: 0.1.0(supports-color@8.1.1)
+      '@uni-helper/jsonu':
+        specifier: 'catalog:'
+        version: 0.1.1
       cac:
         specifier: 'catalog:'
         version: 7.1.0
@@ -2819,6 +2825,9 @@ packages:
         optional: true
       tt-ide-cli:
         optional: true
+
+  '@uni-helper/jsonu@0.1.1':
+    resolution: {integrity: sha512-QF6m6FYVbmcaD4yw22DVWRIER1mYkwWSCDiL36nQgPFA/05TCfrKQPJ/Jj9zFA20o3jcSpfbH6iMoVx+QPB95Q==}
 
   '@uni-helper/plugin-uni@0.1.2':
     resolution: {integrity: sha512-A6McRZ2NHLqIM0KWQ9q8fF0naTv7s5OCmpnWOM015jiI/OsmZCHdtW9T3dNGuHo+QkbzOJVDODz/nHGqtdWh7Q==}
@@ -9373,6 +9382,8 @@ snapshots:
       unconfig: 7.5.0
     transitivePeerDependencies:
       - supports-color
+
+  '@uni-helper/jsonu@0.1.1': {}
 
   '@uni-helper/plugin-uni@0.1.2(@dcloudio/vite-plugin-uni@3.0.0-4070620250821001(postcss@8.5.15)(rollup@4.61.1)(supports-color@8.1.1)(vite@5.4.21(@types/node@26.6.6)(sass@1.64.2)(terser@5.48.0))(vue@3.4.38(typescript@6.0.3)))':
     dependencies:

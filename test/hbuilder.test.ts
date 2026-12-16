@@ -17,6 +17,7 @@ import {
 const state = vi.hoisted(() => ({
   platform: 'mac' as 'mac' | 'windows' | 'linux',
   existsSync: vi.fn(),
+  statSync: vi.fn(),
   findSoftware: vi.fn(),
   spawn: vi.fn(),
 }))
@@ -31,7 +32,7 @@ vi.mock('std-env', () => ({
 }))
 
 vi.mock('node:fs', () => ({
-  default: { existsSync: state.existsSync },
+  default: { existsSync: state.existsSync, statSync: state.statSync },
   existsSync: state.existsSync,
 }))
 
@@ -55,6 +56,7 @@ describe('resolveHBuilderCliPath', () => {
   })
 
   afterEach(() => {
+    vi.unstubAllEnvs()
     if (originalHome === undefined) {
       delete process.env.HBUILDERV_HOME
     }
@@ -158,6 +160,15 @@ describe('resolveHBuilderCliPath', () => {
 
     expect(resolveHBuilderCliPath()).toBe(expected)
     expect(state.findSoftware).toHaveBeenCalled()
+  })
+
+  it('windows 跳过同名脚本和相对路径，只选带有 HBuilder V 主程序的 bin 目录', () => {
+    state.platform = 'windows'
+    vi.stubEnv('PATH', '.\\bin;C:\\other\\bin;"D:\\HBuilder V\\bin"')
+    state.existsSync.mockImplementation((p: string) => p.endsWith('cli.cmd') || p === 'D:\\HBuilder V\\HBuilderV.exe')
+    expect(resolveHBuilderCliPath()).toBe('D:\\HBuilder V\\bin\\cli.cmd')
+    expect(state.findSoftware).not.toHaveBeenCalled()
+    expect(state.spawn).not.toHaveBeenCalled()
   })
 
   it('macOS 所有候选都不存在时报错并列出尝试位置与配置方式', () => {
@@ -273,7 +284,7 @@ describe('composeHBuilderArgs', () => {
       .toEqual(['publish', 'app-harmony', '--type', 'appResource', '--project', project])
   })
 
-  it('剔除 -m / --mode 的三种形态，其余参数保持原顺序', () => {
+  it('剔除 -m / --mode 的四种形态，其余参数保持原顺序', () => {
     const expected = ['launch', 'web', '--project', project, '--browser', 'Chrome', '--pageQuery', 'id=1&type=2']
     expect(composeHBuilderArgs('dev', 'h5', ['--browser', 'Chrome', '--mode', 'uat', '--pageQuery', 'id=1&type=2'], project))
       .toEqual(expected)
@@ -287,9 +298,24 @@ describe('composeHBuilderArgs', () => {
     expect(composeHBuilderArgs('dev', 'h5', ['--model', 'x'], project))
       .toEqual(['launch', 'web', '--project', project, '--model', 'x'])
   })
+
+  it.each(['--project', '--project=/other', '--type', '--type=wgt', '--ssr', '--ssr=false', '--platform=web'])('拒绝覆盖 %s', (flag) => {
+    expect(() => composeHBuilderArgs('build', 'h5:ssr', [flag, 'x'], project)).toThrow('由 unh')
+  })
+
+  it('拒绝缺少值的模式和 Web 端仅编译模式', () => {
+    expect(() => composeHBuilderArgs('dev', 'h5', ['--mode', '--browser', 'Edge'], project)).toThrow('缺少模式名')
+    expect(() => composeHBuilderArgs('dev', 'h5', ['--compile=true'], project)).toThrow('不支持')
+  })
 })
 
 describe('formatHBuilderCommand', () => {
+  it('只对回显脱敏，不修改执行参数', () => {
+    const args = ['--privateKey', 'private value', '--privatekey=/ci/key', '--password=test', '--browser', 'Edge']
+    const copy = [...args]
+    expect(formatHBuilderCommand('cli', args)).toBe('cli --privateKey *** --privatekey=*** --password=*** --browser Edge')
+    expect(args).toEqual(copy)
+  })
   it('含空格的参数加引号', () => {
     expect(formatHBuilderCommand('/Applications/HBuilder V/cli', ['launch', 'web', '--project', '/Users/a b/project']))
       .toBe('"/Applications/HBuilder V/cli" launch web --project "/Users/a b/project"')
@@ -297,12 +323,14 @@ describe('formatHBuilderCommand', () => {
 })
 
 interface FakeChild extends EventEmitter {
+  kill: ReturnType<typeof vi.fn>
   stdout: EventEmitter
   stderr: EventEmitter
 }
 
 function createChild(): FakeChild {
   const child = new EventEmitter() as FakeChild
+  child.kill = vi.fn(() => child.emit('close', null, 'SIGTERM'))
   child.stdout = new EventEmitter()
   child.stderr = new EventEmitter()
   return child
@@ -321,6 +349,7 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
 
   beforeEach(() => {
     children = []
+    state.statSync.mockReset()
     stdoutWrite = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
     stderrWrite = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
     state.spawn.mockReset()
@@ -332,6 +361,7 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     stdoutWrite.mockRestore()
     stderrWrite.mockRestore()
   })
@@ -349,9 +379,9 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
     expect(state.spawn).toHaveBeenCalledTimes(2)
     expect(state.spawn).toHaveBeenNthCalledWith(2, '/cli', ['publish', 'h5', '--project', '/project'], expect.objectContaining({ cwd: '/project', stdio: 'pipe' }))
 
-    children[1]!.stdout.emit('data', Buffer.from('publish output'))
+    children[1]!.stdout.emit('data', Buffer.from('项目 demo 编译成功。\n'))
     children[1]!.stderr.emit('data', Buffer.from('publish warning'))
-    expect(written()).toBe('publish output')
+    expect(written()).toBe('项目 demo 编译成功。\n')
     expect(stderrWrite).toHaveBeenCalledWith('publish warning')
     children[1]!.emit('close', 0, null)
 
@@ -367,6 +397,7 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
     await tick()
     expect(written()).toBe('')
     expect(stderrWrite).not.toHaveBeenCalled()
+    children[1]!.stdout.emit('data', Buffer.from('发行成功\n'))
     children[1]!.emit('close', 0, null)
     await expect(okPromise).resolves.toMatchObject({ ok: true })
 
@@ -391,11 +422,11 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
     await tick()
 
     stdoutWrite.mockClear()
-    children[1]!.stdout.emit('data', Buffer.from('14:23:17.628 正在编译中...\n'))
+    children[1]!.stdout.emit('data', Buffer.from('14:23:17.628 正在编译中...\n14:23:18.200 发行成功\n'))
     children[1]!.emit('close', 0, null)
 
     await expect(promise).resolves.toMatchObject({ ok: true })
-    expect(written()).toBe('14:23:17.628 正在编译中...\n')
+    expect(written()).toBe('14:23:17.628 正在编译中...\n14:23:18.200 发行成功\n')
   })
 
   it('project open 失败时不执行主命令', async () => {
@@ -405,6 +436,68 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
 
     await expect(promise).resolves.toMatchObject({ ok: false, stage: 'open', code: 1, signal: null })
     expect(state.spawn).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['stdout', 'stderr'] as const)('导入失败即使退出码为 0 也回显 %s 并中止', async (stream) => {
+    const promise = runHBuilderBuild('/cli', '/project', ['publish', 'h5'])
+    const message = '15:11:08.149 路径 /project 不存在\n'
+    children[0]![stream].emit('data', Buffer.from(message))
+    children[0]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: false, stage: 'open', code: 0 })
+    expect(state.spawn).toHaveBeenCalledTimes(1)
+    expect(stream === 'stdout' ? stdoutWrite : stderrWrite).toHaveBeenCalledWith(message)
+  })
+
+  it.each([
+    ['15:11:08.149 项目 /project 不存在，请先导入', ''],
+    ['项目 demo 编译成功。\n', '请先登录 HBuilder'],
+    ['正在编译中...\n', ''],
+    ['项目 demo 编译成功。\n', '{"success":false}'],
+    ['', ''],
+  ])('发行未成功时拒绝零退出码和旧产物 (%s, %s)', async (out, err) => {
+    state.statSync.mockReturnValue({ isFile: () => true, size: 1, mtimeMs: 1 })
+    const promise = runHBuilderBuild('/cli', '/project', ['publish', 'mp-weixin'])
+    children[0]!.emit('close', 0, null)
+    await tick()
+    children[1]!.stdout.emit('data', Buffer.from(out))
+    children[1]!.stderr.emit('data', Buffer.from(err))
+    children[1]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: false, code: 0, stage: 'command' })
+  })
+
+  it.each(['', '发行失败'])('静默发行可以使用本次产物判断，但明确错误优先 (%s)', async (err) => {
+    const promise = runHBuilderBuild('/cli', '/project', ['publish', 'mp-weixin'])
+    children[0]!.emit('close', 0, null)
+    await tick()
+    expect(state.statSync).toHaveBeenCalledWith(nodePath.join('/project', 'unpackage/dist/build/mp-weixin/app.json'), expect.anything())
+    state.statSync.mockReturnValue({ isFile: () => true, size: 1, mtimeMs: 2 })
+    children[1]!.stderr.emit('data', Buffer.from(err))
+    children[1]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: !err })
+  })
+
+  it.each(['', '上传失败', '上传成功'])('要求上传时不能只看编译成功 (%s)', async (message) => {
+    const promise = runHBuilderBuild('/cli', '/project', ['publish', 'mp-weixin', '--upload', 'true'])
+    children[0]!.emit('close', 0, null)
+    await tick()
+    children[1]!.stdout.emit('data', Buffer.from(`项目 demo 编译成功。\n${message}`))
+    children[1]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: message === '上传成功' })
+  })
+
+  it('中文输出在 UTF-8 字节中间截断后仍能还原并识别错误', async () => {
+    const promise = runHBuilderBuild('/cli', '/project', ['publish', 'h5'])
+    children[0]!.emit('close', 0, null)
+    await tick()
+    for (const stream of ['stdout', 'stderr'] as const) {
+      const bytes = Buffer.from(stream === 'stdout' ? '编译成功\n' : '发布失败\n')
+      for (const byte of bytes)
+        children[1]![stream].emit('data', Buffer.from([byte]))
+    }
+    children[1]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: false })
+    expect(written()).toBe('编译成功\n')
+    expect(stderrWrite.mock.calls.flat().join('')).toBe('发布失败\n')
   })
 
   it('主命令非零退出码视为失败', async () => {
@@ -450,7 +543,7 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
   })
 
   it.each([
-    ['跨数据块', ['rea', 'dy in 100ms']],
+    ['跨数据块', ['rea', 'dy in 100ms\n']],
     ['大块日志开头', [`ready in 100ms\n${'后续日志\n'.repeat(1024)}`]],
   ])('dev 的 ready in 在%s时也能触发 onStarted', async (_label, chunks) => {
     const onStarted = vi.fn()
@@ -521,6 +614,94 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
 
     await expect(promise).resolves.toMatchObject({ ok: false, stage: 'command', code: 0, signal: null })
     expect(onStarted).not.toHaveBeenCalled()
+  })
+
+  it.each(['Error: device already in use', 'not ready in 1ms', 'ready in 1ms failed', 'ready in again'])('不把普通或错误日志当成就绪行 (%s)', async (message) => {
+    const after = vi.fn()
+    const promise = runHBuilderDev('/cli', '/project', ['launch', 'app-android'], after)
+    children[0]!.emit('close', 0, null)
+    await tick()
+    children[1]!.stdout.emit('data', Buffer.from(`${message}\n`))
+    children[1]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: false })
+    expect(after).not.toHaveBeenCalled()
+  })
+
+  it('异步后置钩子抛错时立即终止子进程并保留错误原因', async () => {
+    const after = vi.fn().mockRejectedValue(new Error('测试拒绝'))
+    const promise = runHBuilderDev('/cli', '/project', ['launch', 'web'], after)
+    children[0]!.emit('close', 0, null)
+    await tick()
+    children[1]!.stdout.emit('data', Buffer.from('14:23:19.104 \x1B[32m  ready in 1.5 s.\x1B[0m\r\n'))
+    await tick()
+    expect(children[1]!.kill).toHaveBeenCalledTimes(1)
+    await expect(promise).resolves.toMatchObject({ ok: false, error: { message: 'onDevAfter 执行失败：测试拒绝' } })
+  })
+
+  it('允许编译失败后修复时，只在首次成功就绪时触发后置钩子', async () => {
+    const after = vi.fn()
+    const promise = runHBuilderDev('/cli', '/project', ['launch', 'web', '--continue-on-error', 'true'], after)
+    children[0]!.emit('close', 0, null)
+    await tick()
+    children[1]!.stdout.emit('data', Buffer.from('编译失败\nready in 100ms\n'))
+    await tick()
+    expect(after).not.toHaveBeenCalled()
+    children[1]!.stdout.emit('data', Buffer.from('项目 demo 编译成功。\nready in 101ms\n'))
+    await tick()
+    expect(after).toHaveBeenCalledOnce()
+    children[1]!.stdout.emit('data', Buffer.from('Error: 运行时应用日志\n'))
+    children[1]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: true })
+  })
+
+  it.each([0, 1])('仅编译时等待成功退出后才执行钩子，退出码 %i', async (code) => {
+    const after = vi.fn()
+    const promise = runHBuilderDev('/cli', '/project', ['launch', 'mp-weixin', '--compile=true'], after)
+    children[0]!.emit('close', 0, null)
+    await tick()
+    children[1]!.stdout.emit('data', Buffer.from('项目 demo 编译成功。\n'))
+    await tick()
+    expect(after).not.toHaveBeenCalled()
+    children[1]!.emit('close', code, null)
+    await expect(promise).resolves.toMatchObject({ ok: !code })
+    expect(after).toHaveBeenCalledTimes(code ? 0 : 1)
+  })
+
+  it.each([
+    ['app-android', '应用启动成功'],
+    ['mp-weixin', '微信开发者工具启动成功'],
+  ])('接受 %s 的明确启动成功提示', async (platform, message) => {
+    const after = vi.fn()
+    const promise = runHBuilderDev('/cli', '/project', ['launch', platform], after)
+    children[0]!.emit('close', 0, null)
+    await tick()
+    children[1]!.stdout.emit('data', Buffer.from(`${message}\n`))
+    await tick()
+    expect(after).toHaveBeenCalledOnce()
+    children[1]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: true })
+  })
+
+  it('缺少就绪行时通过时间戳后的状态 JSON 核实项目、平台和设备', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const after = vi.fn()
+    const promise = runHBuilderDev('/cli', '/project', ['launch', 'app-ios', '--deviceId', 'a'], after)
+    children[0]!.emit('close', 0, null)
+    await tick()
+    children[1]!.stdout.emit('data', Buffer.from('项目 demo 编译成功。\n'))
+    for (const [index, deviceId] of ['b', 'a'].entries()) {
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(after).not.toHaveBeenCalled()
+      expect(state.spawn).toHaveBeenLastCalledWith('/cli', ['launch', 'status', '--project', '/project', '--json', 'true'], expect.anything())
+      const status = { success: true, path: '/project', running: [{ platform: 'app-ios', deviceId }] }
+      children[2 + index]!.stdout.emit('data', Buffer.from(`15:09:47.068 ${JSON.stringify(status)}\n`))
+      children[2 + index]!.emit('close', 0, null)
+      await tick()
+    }
+    expect(after).toHaveBeenCalledOnce()
+    children[1]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: true })
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('dev 就绪前非零退出返回失败', async () => {

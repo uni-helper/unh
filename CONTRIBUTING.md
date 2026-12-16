@@ -17,7 +17,8 @@
 .
 ├── src/
 │   ├── cli/                    # CLI 入口、命令实现、配置容器
-│   │   ├── index.ts            # bin 入口，用 cac 注册命令
+│   │   ├── index.ts            # bin 入口，统一处理异步错误
+│   │   ├── run.ts              # 用 cac 注册并执行命令
 │   │   ├── config.ts           # ConfigManager 单例，读 unh.config.ts
 │   │   ├── types.ts            # 命令类型、全局配置类型
 │   │   └── commands/           # dev / build / prepare / deploy / info / platform / help
@@ -25,6 +26,7 @@
 │   ├── constants/              # 平台清单、终端输出过滤规则、部署平台与动作
 │   ├── libs/devtools/          # 小程序开发者工具启动器与平台 handler
 │   ├── logics/                 # 平台别名、uni 子进程、env、预生成、部署、ESM 校验
+│   │   └── hbuilder/           # uni-app x 平台、参数、路径、输出和子进程管理
 │   └── utils/                  # 时间格式化、logger、JSON 文件写入
 ├── test/                       # vitest 用例
 ├── playground/                 # 集成示例（workspace 成员，不发布）
@@ -96,13 +98,16 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu、m
 - `test/esm.test.ts`：mock `local-pkg` 的 `loadPackageJSONSync`，覆盖 ESM、CJS、缺 `package.json` 三种情况。
 - `test/config.test.ts`：mock `unconfig`，断言 `autoGenerate` 废弃警告。
 - `test/parser.test.ts`：平台别名解析。
+- `test/project.test.ts` 使用真实的 `@uni-helper/jsonu` 验证项目识别和条件编译。
+- `test/cli-run.test.ts` 从 cac 入口验证参数透传、命令回显、平台清单与钩子时机。外部子进程使用 mock。
+- `test/hbuilder.test.ts`、`test/hbuilder-command.test.ts` 覆盖 CLI 探测、命令组装、退出码为 0 的错误、运行状态查询、产物检查与异常处理。
 - `test/terminal.test.ts`：HBuilder V 的 dev 输出处理器，覆盖时间前缀去除、编译提示过滤、`ready in` 样式与跨 chunk 拼接。
 
 ## 代码架构
 
 一次 `unh dev wx` / `unh build wx` 走完下面这些步骤：
 
-1. `src/cli/index.ts` 先 `assertEsmProject()`，当前项目不是 ESM 就直接退出，再做别的。
+1. `src/cli/run.ts` 先检查项目类型。普通 uni-app 项目通过 `assertEsmProject()` 检查 ESM 环境。
 2. `loadCliConfig()` 读 `unh.config.ts` 并与默认值合并；配置里还有 `autoGenerate` 时输出废弃警告。
 3. 命令处理函数（`src/cli/commands/`）把平台参数交给 `resolveTargetPlatform()`，别名在这里解析成完整平台名，结果写进全局配置。
 4. 开了 `env` 时 `loadEnv()` 按平台和 mode 拼出 `.env*` 路径，过滤前缀、合并到 `process.env`，再写类型声明文件。
@@ -111,6 +116,8 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu、m
 7. 跑前置 hook（`hooks.dev` / `hooks.build`）→ 执行 uni 命令 → 跑后置 hook（`hooks.onDevAfter` / `hooks.onBuildAfter`）。
 
 dev 和 build 执行 uni 命令的方式不同：`dev` 用 `pipe` 接管 stdout，等输出里出现 `ready in` 就 resolve，然后跑 `onDevAfter`，输出会过一遍 `TERMINAL_OUTPUT_PROCESSORS` 重写成更短的样式；`build` 用 `cross-spawn` 的 `sync` 阻塞到命令结束，再跑 `onBuildAfter`。
+
+uni-app x 项目通过 `@uni-helper/jsonu` 按目标平台读取 `manifest.json`。蒸汽模式的 dev 和 build 共用 `src/cli/commands/hbuilder.ts` 准备环境和 hooks，跳过预生成，调用 `src/logics/hbuilder/` 中的运行器。判断成功时同时检查退出码和 CLI 输出，避免导入或发行失败时误触发后置钩子。
 
 `unh deploy` 是另一条独立链路：平台和动作先在 `src/logics/deploy.ts` 里校验（`src/constants/deploy.ts` 存了一份可部署平台清单，避免为了校验去加载部署 SDK），通过后才 `await import('@uni-helper/deploy')` 调 SDK，结果由 `reportDeployResults` 汇总，有失败就把 `process.exitCode` 设成 1，不抛异常。
 

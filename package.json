@@ -48,6 +48,7 @@
   },
   "dependencies": {
     "@uni-helper/deploy": "catalog:",
+    "@uni-helper/jsonu": "catalog:",
     "cac": "catalog:",
     "consola": "catalog:",
     "cross-spawn": "catalog:",

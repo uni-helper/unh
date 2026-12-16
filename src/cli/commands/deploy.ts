@@ -1,5 +1,7 @@
+import type { DeployUserConfig } from '@uni-helper/deploy'
 import process from 'node:process'
 import {
+  isUniAppXProject,
   reportDeployResults,
   resolveDeployAction,
   resolveDeployConfigFile,
@@ -56,14 +58,26 @@ export async function handleDeployCommand(
     }
 
     // 部署 SDK 及其二维码相关依赖较重，仅在真正执行部署时加载
-    const { deploy } = await import('@uni-helper/deploy')
+    const { deploy, loadConfig } = await import('@uni-helper/deploy')
+    let configFile = resolveDeployConfigFile(options.config)
+    let deployConfig: DeployUserConfig = inlineConfig
+    if ((!platform || platform.includes('mp-weixin')) && isUniAppXProject(cwd)) {
+      // 按 SDK 的规则合并自定义配置和环境变量，避免覆盖微信凭据或给其他平台注入微信产物。
+      const resolved = await loadConfig(inlineConfig, cwd, { configFile })
+      const weixin = resolved['mp-weixin']
+      if (weixin) {
+        weixin.projectPath = options.projectPath || weixin.projectPath || resolved.projectPath || 'unpackage/dist/build/mp-weixin'
+      }
+      deployConfig = resolved
+      configFile = false
+    }
 
     const results = await deploy({
       action,
       platform,
       cwd,
-      config: inlineConfig,
-      configFile: resolveDeployConfigFile(options.config),
+      config: deployConfig,
+      configFile,
     })
 
     if (!reportDeployResults(results)) {

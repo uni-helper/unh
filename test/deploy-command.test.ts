@@ -2,14 +2,19 @@ import type { DeployResult } from '@uni-helper/deploy'
 import type { UniHelperConfig } from '../src/config/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { deployMock, loadCliConfigMock } = vi.hoisted(() => ({
+const { deployMock, loadCliConfigMock, loadDeployConfig, isUniAppX } = vi.hoisted(() => ({
+  loadDeployConfig: vi.fn(),
+  isUniAppX: vi.fn(),
   deployMock: vi.fn(async (_options?: Record<string, any>): Promise<DeployResult[]> => []),
   loadCliConfigMock: vi.fn(),
 }))
 
 vi.mock('@uni-helper/deploy', () => ({
   deploy: deployMock,
+  loadConfig: loadDeployConfig,
 }))
+
+vi.mock('../src/logics/project', () => ({ isUniAppXProject: isUniAppX }))
 
 vi.mock('../src/cli/config', () => ({
   loadCliConfig: loadCliConfigMock,
@@ -40,6 +45,8 @@ function lastCall() {
 
 describe('handleDeployCommand', () => {
   beforeEach(() => {
+    isUniAppX.mockReset().mockReturnValue(false)
+    loadDeployConfig.mockReset()
     deployMock.mockClear()
     deployMock.mockResolvedValue([])
     process.exitCode = undefined
@@ -129,6 +136,36 @@ describe('handleDeployCommand', () => {
 
     await run(['wx'], { config: './custom.ts' })
     expect(lastCall().configFile).toBe('./custom.ts')
+  })
+
+  it('uni-app x 从指定工作目录加载部署配置，只为已配置的微信平台补上发行目录', async () => {
+    isUniAppX.mockReturnValue(true)
+    loadDeployConfig.mockResolvedValue({
+      'mp-weixin': { appid: 'wx', privateKeyPath: 'ci.key' },
+      'mp-alipay': { appid: 'ali' },
+    })
+    await run([], { cwd: '/example', config: 'other.ts' })
+
+    expect(isUniAppX).toHaveBeenCalledWith('/example')
+    expect(loadDeployConfig).toHaveBeenCalledWith({}, '/example', { configFile: 'other.ts' })
+    expect(lastCall().configFile).toBe(false)
+    expect(lastCall().config).toEqual({
+      'mp-weixin': { appid: 'wx', privateKeyPath: 'ci.key', projectPath: 'unpackage/dist/build/mp-weixin' },
+      'mp-alipay': { appid: 'ali' },
+    })
+    expect(lastCall().platform).toBeUndefined()
+  })
+
+  it.each([
+    ['cli', 'wx', 'global', 'cli'],
+    [undefined, 'wx', 'global', 'wx'],
+    [undefined, undefined, 'global', 'global'],
+  ])('uni-app x 产物路径优先级为命令行、平台、全局 (%s, %s, %s)', async (cli, wx, global, expected) => {
+    isUniAppX.mockReturnValue(true)
+    loadDeployConfig.mockResolvedValue({ 'projectPath': global, 'mp-weixin': { appid: 'wx', projectPath: wx } })
+    await run(['wx'], { projectPath: cli, config: 'false' })
+    expect(lastCall().config['mp-weixin'].projectPath).toBe(expected)
+    expect(loadDeployConfig).toHaveBeenCalledWith(expect.anything(), process.cwd(), { configFile: false })
   })
 
   it('平台非法时不应调用 SDK，且应置非零退出码', async () => {

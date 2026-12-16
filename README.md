@@ -41,7 +41,7 @@
 
 unh 在 `dev` / `build` 之前先在子进程里跑一次 vite 的 `resolveConfig`，只触发插件初始化钩子、不进打包阶段，让插件把真实的 `pages.json`、`manifest.json`、`uni-pages.d.ts` 写到磁盘，然后再执行 `uni` 命令。
 
-`uni-app x` 项目（根目录 `manifest.json` 含 `uni-app-x` 字段）不走 `uni` CLI：unh 会通过 HBuilder V 的 headless CLI 执行 `cli launch` / `cli publish`，详见 [uni-app x](#uni-app-x)。
+[uni-app x 蒸汽模式](#uni-app-x) 项目通过 HBuilder V 的无头 CLI 运行和发行，使用项目根目录已有的 `manifest.json` 和 `pages.json`。
 
 `unh deploy` 基于 [`@uni-helper/deploy`](https://github.com/uni-helper/deploy) 上传小程序体验版、生成预览二维码或打开开发者工具。
 
@@ -51,7 +51,7 @@ unh 在 `dev` / `build` 之前先在子进程里跑一次 vite 的 `resolveConfi
 pnpm i -D @uni-helper/unh
 ```
 
-只支持 ESM 项目。`unh` 启动时会检查当前目录最近一层 `package.json` 的 `type` 是不是 `module`，不是就直接报错退出：
+普通 uni-app 项目需要在最近一层 `package.json` 中设置 `"type": "module"`，否则启动时会报错。uni-app x 项目跳过这项检查。
 
 ```text
 错误: 检测到当前项目为 CommonJS 环境，unh 仅支持 ESM 项目
@@ -101,7 +101,7 @@ export default defineConfig({
 pnpm dev wx
 ```
 
-`pages.json`、`manifest.json`、`uni-pages.d.ts` 不用手动创建或提交，装了对应插件的话 unh 会在 `dev` / `build` 前触发它们生成。
+普通 uni-app 项目装了对应插件后，unh 会在 `dev` / `build` 前触发插件生成 `pages.json`、`manifest.json` 和 `uni-pages.d.ts`。
 
 ## 命令
 
@@ -112,12 +112,12 @@ pnpm dev wx
 | `unh prepare` | 只跑 `hooks.prepare`，适合放在 `package.json` 的 `prepare` 脚本里。 |
 | `unh deploy [targets]` | 部署小程序构建产物，详见[部署](#部署)。 |
 | `unh info` | 用当前包管理器临时执行 `@create-uni/info`，打印项目信息。 |
-| `unh platform` | 用表格列出内置平台和对应说明。 |
+| `unh platform` | 根据当前项目列出可用平台，标明仅支持构建的平台。 |
 | `unh -h`、`unh --version` | 帮助信息和版本号。 |
 
 `[platform]` 省略时取 `platform.default`；写别名会先解析成完整平台名。其余参数原样透传给 `uni`，所以 `unh build mp-weixin --mode uat` 等于 `uni build -p mp-weixin --mode uat`。`h5:ssr` 例外：uni 的 SSR 是 `--ssr` 开关，没有这个平台，所以它会被拼成 `uni build -p h5 --ssr`。
 
-uni-app x 项目不做预生成，`unh dev` / `unh build` 会转成 HBuilder V CLI 的 `launch` / `publish`：`dev` 对 `h5`、`web` 执行 `cli launch web --project <项目绝对路径>`；`build` 对 `h5` 执行 `cli publish h5`（`h5:ssr` 追加 `--ssr true`）、`mp-weixin` 执行 `cli publish mp-weixin`、`app-android` / `app-ios` / `app-harmony` 执行 `cli publish <platform> --type appResource`。支持的平台是 `app-android`、`app-ios`、`app-harmony`、`h5`（`web`）、`mp-weixin`，其他平台直接报错，`h5:ssr` 只支持 `build`。`-m` / `--mode` 只给 unh 加载环境变量，不会传给 HBuilder V；其余参数按 HBuilder V CLI 的参数透传（如 `unh dev web --browser Chrome`、`unh build h5 --sourceMap`），平台参数请紧跟命令（`unh dev h5 --mode uat`）。
+uni-app x 的运行与构建参数见 [HBuilder V 命令映射](#uni-app-x)。
 
 ## 配置
 
@@ -172,15 +172,43 @@ export default defineConfig({
 
 ## uni-app x
 
-根目录 `manifest.json` 含顶层 `"uni-app-x"` 字段的项目会被识别为 uni-app x：`unh dev` / `unh build` 改为调用 HBuilder V 的 CLI（需要 HBuilder V 5.36+，仅支持 macOS 和 Windows），现有 uni-app 项目不受影响。uni-app x 项目不做 ESM 校验（`package.json` 不要求 `type: module`），也不执行 pages / manifest 预生成；平台别名、`hooks`、`env` 加载照常生效，hooks 与 env 拿到的平台名是归一后的 `h5`。
+unh 使用 [@uni-helper/jsonu](https://github.com/uni-helper/jsonu) 读取根目录 `manifest.json`，根据顶层 `"uni-app-x"` 字段识别项目。支持注释、尾逗号和条件编译。请保留根目录的 `pages.json` 和 `manifest.json`，unh 会跳过 ESM 检查和预生成。
 
-HBuilder V CLI 路径按以下顺序确定，找到即用：
+[HBuilder V CLI](https://doc.dcloud.net.cn/hbuilderv/cli/) 需要 macOS 或 Windows 上的 HBuilder V 5.36+。运行和发行要求项目已启用蒸汽模式，即 `"uni-app-x": { "vapor": true }`。VDOM 项目请使用 HBuilder X，或先完成[蒸汽模式迁移](https://doc.dcloud.net.cn/uni-app-x/app-vapor.html)。unh 不会自动修改项目配置。
+
+### 平台和参数
+
+| unh 平台 | dev | build |
+| --- | --- | --- |
+| `h5`、`web` | `launch web` | `publish h5` |
+| `h5:ssr` | 不支持 | `publish h5 --ssr true` |
+| `mp-weixin` | `launch mp-weixin` | `publish mp-weixin` |
+| `app-android`、`app-ios`、`app-harmony` | `launch <平台>` | `publish <平台> --type appResource`，生成本地打包资源 |
+
+平台名或别名紧跟在命令后，省略时取 `platform.default`。如果用条件编译按平台启用蒸汽模式，`unh platform` 只列出已启用的平台。hooks 和环境变量按解析后的平台名处理，`web` 归一为 `h5`，`h5:ssr` 保持原名。
+
+```bash
+unh dev web --browser Edge
+unh dev mp-weixin --compile true
+unh build h5:ssr -m=uat
+unh build mp-weixin --version 1.2.3
+```
+
+- `-m`、`--mode` 支持空格和等号写法，只用于 unh 的环境变量加载。
+- `--project`、`--platform`、`--type`、`--ssr` 由 unh 管理，手动传入会报错。Web 不支持 `--compile true`。
+- 其他 HBuilder V 参数按原始参数数组透传。微信发行的 `--version` 指定小程序上传版本号，`unh --version` 显示 unh 版本。
+- unh 的命令回显会隐藏 `--privateKey`、`--privatekey` 和密码等敏感参数。传给子进程和 hooks 的值保持原样，请避免在自定义日志中输出这些值。
+
+### CLI 路径
+
+unh 按以下顺序查找 HBuilder V CLI。
 
 1. `unh.config.ts` 的 `hbuilder.cliPath`（字符串，或 `{ mac, windows }` 分别配置）
 2. 环境变量 `HBUILDERV_HOME`（指向 HBuilder V 的 `bin` 目录，拼接 `cli` / `cli.cmd`）
-3. 默认安装位置：macOS 的 `/Applications/HBuilderV.app`、`/Applications/HBuilderV-Alpha.app`（含 `~/Applications`），Windows 通过卸载注册表查找
+3. Windows 的 `PATH` 中指向 HBuilder V 安装目录的 `bin`，检查 `cli.cmd` 及上级目录的 HBuilder V 主程序
+4. macOS 的 `/Applications` 和 `~/Applications` 下的正式版、Alpha 版，或 Windows 卸载注册表和兼容性助手
 
-前两项属于显式配置，文件不存在时会直接报错，不会回退到自动探测。unh 只检查 CLI 文件是否存在，不检查版本；登录 DCloud 账号、配置微信开发者工具路径、发行前登录等都在 HBuilder V 中完成。
+前两项属于显式配置，路径不存在时会直接报错。unh 不检查 HBuilder V 的版本号。请按目标平台要求登录 DCloud 账号，并配置微信开发者工具路径。
 
 ```ts
 export default defineConfig({
@@ -193,9 +221,14 @@ export default defineConfig({
 })
 ```
 
-执行 `dev` / `build` 前会先执行 `cli project open --path <项目绝对路径>` 导入项目；`cli launch` 持续运行，在输出首次出现 `ready in` 时执行一次 `onDevAfter`，就绪前退出即使退出码为 0 也视为失败；`cli publish` 以退出码 0 视为构建成功，失败时跳过 `onBuildAfter` 并设置非零退出码。`dev` 的终端输出会和 uni-app 版本一样过滤编译提示、去掉 HBuilder V 的日志时间前缀并重写 vite 启动信息与 `ready in`，`build` 则原样转发 HBuilder V 的输出；命令行里的 `--project`、`--type`、`--ssr` 等参数由 unh 按平台拼接，不需要自己传。
+### 执行结果与 hooks
 
-`dev h5` 没有传 `--browser` 时，unh 会按 Chrome → Edge → Firefox → Safari 的顺序探测本机已安装的浏览器并传给 HBuilder V（macOS 检查 `/Applications`，Windows 检查默认安装目录），不需要安装 Chrome 或配置 `browsers.config.Chrome.path`。也可以直接指定浏览器，如 `unh dev --browser Edge`。
+unh 会先通过 `cli project open --path <项目绝对路径>` 导入项目。HBuilder V 的部分错误也会返回退出码 0，unh 会同时检查标准输出和错误输出。导入失败时会回显原因并中止。
+
+- `dev` 在首次确认就绪时执行一次 `onDevAfter`。unh 识别带耗时的完整 `ready in` 行和平台启动成功提示。编译成功后仍无就绪提示时，会通过 `launch status` 核对项目和运行实例。使用 `--compile true` 时，等待编译成功且命令正常结束。后置钩子抛错时，unh 会终止本次启动的 CLI 子进程并报告错误。
+- `build` 实时转发 HBuilder V 输出。命令正常退出、无明确失败信息，且收到成功提示或检测到本次构建更新的入口文件时，才执行 `onBuildAfter`。显式要求上传（`--upload true` 或 `--webHosting true`）时还需确认上传成功。无法确认成功时返回非零退出码。
+
+运行 Web 时可通过 `--browser` 手动指定浏览器。省略时，unh 按 Chrome、Edge、Firefox、Safari 的顺序查找本机浏览器。如果没有找到，会交给 HBuilder V 自行选择。
 
 ## 部署
 
@@ -213,7 +246,9 @@ unh deploy preview wx     # 指定动作：upload（默认）/ preview / open
 
 可部署的平台是 `mp-weixin`、`mp-alipay`、`mp-toutiao`、`mp-baidu`、`mp-jd`、`mp-dingtalk`。`h5`、`mp-qq`、`mp-xhs` 这些没有部署能力，传进去会报错。
 
-常用选项：`-p, --platform`、`-a, --action`、`--cwd`、`--config`（传 `false` 表示不读配置文件）、`--app-version`、`--desc`、`--project-path`。
+常用选项包括 `-p, --platform`、`-a, --action`、`--cwd`、`--config`（传 `false` 表示不读配置文件）、`--app-version`、`--desc`、`--project-path`。
+
+uni-app x 的微信发行产物默认位于 `unpackage/dist/build/mp-weixin`。请先执行 `unh build mp-weixin`。部署时优先使用 `--project-path`，其次是 `deploy['mp-weixin'].projectPath`、`deploy.projectPath`，最后使用上述默认目录。不会回退到旧的 `dist` 目录。
 
 各平台官方的 CI 包是 `@uni-helper/deploy` 的可选 peer 依赖，按平台安装即可，例如微信小程序：
 

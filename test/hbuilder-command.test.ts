@@ -6,7 +6,7 @@ import { handleBuildCommand } from '../src/cli/commands/build'
 import { handleDevCommand } from '../src/cli/commands/dev'
 
 const mocks = vi.hoisted(() => ({
-  isUniAppXProject: vi.fn(),
+  getProjectType: vi.fn(),
   resolveHBuilderPlatform: vi.fn(),
   resolveHBuilderCliPath: vi.fn(),
   composeHBuilderArgs: vi.fn(),
@@ -27,7 +27,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../src/logics/project', () => ({
-  isUniAppXProject: mocks.isUniAppXProject,
+  getProjectType: mocks.getProjectType,
+  VDOM_HINT: 'HBuilder V 仅支持 uni-app x 蒸汽模式',
 }))
 
 vi.mock('../src/logics/hbuilder', () => ({
@@ -81,7 +82,7 @@ describe('uni-app x 的 dev/build 命令处理', () => {
     consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
 
     mocks.getCliConfig.mockReturnValue(config)
-    mocks.isUniAppXProject.mockReturnValue(true)
+    mocks.getProjectType.mockReturnValue('vapor')
     mocks.resolveTargetPlatform.mockImplementation((argument: string | undefined) => argument || 'h5')
     mocks.resolveHBuilderPlatform.mockImplementation((_command: string, platform: string) => platform === 'web' ? 'h5' : platform)
     mocks.resolveHBuilderCliPath.mockReturnValue('/fake/HBuilderV/cli')
@@ -200,7 +201,7 @@ describe('uni-app x 的 dev/build 命令处理', () => {
   })
 
   it('非 uni-app x 项目仍走原有 uni 流程', async () => {
-    mocks.isUniAppXProject.mockReturnValue(false)
+    mocks.getProjectType.mockReturnValue('uni-app')
 
     await handleDevCommand('h5', {}, [])
 
