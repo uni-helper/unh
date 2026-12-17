@@ -8,7 +8,7 @@
 - **Node / pnpm**：`.node-version` 是 `26`，`packageManager` 是 `pnpm@12.18.0`。`package.json` 没有 `engines` 和 `devEngines`，这两个版本只约束开发环境。
 - **构建**：tsdown（catalog `cli`）。`tsdown.config.ts` 有两个 entry（`index: 'src/index.ts'`、`cli: 'src/cli/index.ts'`），`dts: true`、`fixedExtension: true`、`clean: true`，产物是 `dist/index.mjs`、`dist/index.d.mts`、`dist/cli.mjs`、`dist/cli.d.mts`。
 - **发布面**：`exports` 只有 `.`（`./dist/index.mjs`）和 `./package.json`；`bin` 是 `unh` → `dist/cli.mjs`；`files: ["dist"]`；`sideEffects: false`；`prepublishOnly` 先跑 `pnpm build`。运行时导出只有 `defineConfig`，类型导出 `UniHelperConfig`、`HookOptions`、`PlatformAlias`、`CliPathConfig`、`ManifestOptions`、`HBuilderConfig`（由 `src/config/index.ts` 的 `export * from './types'` 带出）。
-- **依赖**：全部走 `pnpm-workspace.yaml` 的 catalog，`package.json` 里写 `catalog:`。catalog 的分工：默认 catalog 放主包运行时依赖，`cli` 放构建与 lint 工具，`testing` 放 vitest，`types` 放 `@types/*`，`uni-app` 放 playground 整套 uni-app 依赖（`@dcloudio/*` 必须用同一份快照，`vue`、`vite` 跟着编译器版本走）。新增依赖先看能不能塞进现有 catalog，不要在 `package.json` 里写具体版本。`@uni-helper/deploy` 是 `unh deploy` 唯一的 SDK 依赖，其他命令不加载它。
+- **依赖**：全部走 `pnpm-workspace.yaml` 的 catalog，`package.json` 里写 `catalog:`。catalog 的分工：默认 catalog 放主包运行时依赖，`cli` 放构建与 lint 工具，`testing` 放 vitest，`types` 放 `@types/*`，`uni-app` 放 playground 整套 uni-app 依赖（`@dcloudio/*` 必须用同一份快照，`vue`、`vite` 跟着编译器版本走）。新增依赖先看能不能塞进现有 catalog，不要在 `package.json` 里写具体版本。`unh deploy` 和启用 `mpDevTools.open` 的 `unh dev` 按需加载 `@uni-helper/deploy`。
 - **workspace**：`pnpm-workspace.yaml` 的 `packages` 列了 `playground/uni-app`、`playground/uni-app-x`、`docs`、`packages/*`、`examples/*`，实际只有 `playground/uni-app/`（uni-app 示例）和 `playground/uni-app-x/`（独立的 uni-app x 示例，通过 HBuilder V CLI 运行）存在；发布包在仓库根目录。
 - **发布**：`bumpp` 升版本打 `v*` tag，`.github/workflows/release.yml` 复用 `sxzz/workflows` 的 release 工作流（`publish: true`，OIDC）。
 - **使用前提**：普通 uni-app 项目只支持 ESM，`assertEsmProject()` 在 CLI 入口做检查，非 ESM 直接 `process.exit(1)`。uni-app x 项目跳过此检查。
@@ -59,7 +59,7 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu / m
 | `src/constants/deploy.ts` | 根据部署 SDK 的平台与动作类型维护中文标签，派生命令帮助和校验清单。这里只导入类型，避免提前加载 SDK。 |
 | `src/constants/terminal.ts` | `TERMINAL_SKIP_OUTPUTS`（整段丢弃的输出）、`HBUILDER_SKIP_OUTPUTS`（HBuilder V 额外丢弃的编译提示）与 `TERMINAL_DEV_FLAG`（`'ready in'`）。 |
 | `src/config/` | `defineConfig`（原样返回参数）与 `UniHelperConfig` 等对外类型，配置项默认值的注释都写在类型上。`mpDevTools` 只有 `open` 开关，工具路径与平台凭据复用 `deploy` 字段。`autoGenerate` 类型还在但标了 `@deprecated`，留着只为兼容。 |
-| `src/utils/` | `ensureJsonSync`（不存在才写）、`formatTime12Hour`、`logger`（consola，关掉日期）。`findSoftware.ts` 在 Windows 查注册表（PowerShell `-EncodedCommand`）和兼容性助手，输出按 GBK 解码。在 macOS 查 `/Applications` 与 `~/Applications`。 |
+| `src/utils/` | `formatTime12Hour`、`logger`（consola，关掉日期）。`findSoftware.ts` 仅用于 Windows，查注册表（PowerShell `-EncodedCommand`）和兼容性助手，输出按 GBK 解码。 |
 
 普通 uni-app 的 `unh dev` / `unh build` 顺序为 ESM 校验 → 读配置 → 解析平台（含别名）→ 加载 env → `composeUniArgs` → `preGenerateConfigFiles` → 前置 hook → 执行 uni 命令 → 后置 hook。uni-app x 先校验 HBuilder V 参数与 CLI 路径，再加载 env，跳过预生成。
 
@@ -72,7 +72,7 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu / m
 - **剥离平台参数时使用用户输入的原名**。`getRawOptions(argv, platform)` 跳过选项值并删除平台位置参数，选项写在平台前也不会重复传递平台。uni-app x 仍要求平台名紧跟在命令后面，`runCli` 会在 `argv[3]` 不一致时报错。
 - **部署 SDK 是动态 import 的**（`handleDeployCommand` 与 `openMPDevtools` 里 `await import('@uni-helper/deploy')`），别把它挪到文件顶层，否则每个 `unh dev` 都要加载二维码相关依赖。部署失败走 `process.exitCode = 1`，不抛异常。
 - **`loadEnv` 里 `mode === 'local'` 直接抛错**，这是 dotenv 的模式名冲突，不是 bug。
-- **`openMPDevtools`** 要求 `mpDevTools.open` 为真且当前平台以 `mp` 开头，且必须是部署 SDK 支持的平台（`PLATFORMS`）。它先调 SDK 的 `loadConfig` 读取 `deploy` 字段与环境变量，再把本次 dev 输出目录写进对应平台的 `projectPath`（覆盖平台级配置），然后调 `open({ configFile: false, ... })`；SDK 的 `open` 会先 `ci.init()`，因此需要对应平台的 CI 包和凭据。
+- **`openMPDevtools`** 要求 `mpDevTools.open` 为真且当前平台以 `mp` 开头。自动打开和提示列表均排除只支持上传和预览的 `mp-jd`。它先调 SDK 的 `loadConfig` 读取 `deploy` 字段与环境变量，再把本次 dev 输出目录写进对应平台的 `projectPath`（覆盖平台级配置），然后调 `open({ configFile: false, ... })`；SDK 的 `open` 会先 `ci.init()`，因此需要对应平台的 CI 包和凭据。
 
 ## Conventions
 

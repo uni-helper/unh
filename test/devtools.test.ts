@@ -46,10 +46,14 @@ describe('自动打开小程序开发者工具', () => {
     expect(mocks.logger.warn).not.toHaveBeenCalled()
   })
 
-  it('部署 SDK 不支持的平台只提示不调用 open', async () => {
-    await openMPDevtools('mp-qq', 'dist/dev/mp-qq', { open: true })
-    expect(mocks.logger.warn).toHaveBeenCalledWith(expect.stringContaining('QQ开发者工具'))
+  it.each([
+    ['mp-qq', 'QQ'],
+    ['mp-jd', '京东'],
+  ] as const)('%s 不支持自动打开时只提示可用平台', async (platform, name) => {
+    await openMPDevtools(platform, `dist/dev/${platform}`, { open: true })
+    expect(mocks.logger.warn).toHaveBeenCalledWith(expect.stringContaining(`${name}开发者工具`))
     expect(mocks.logger.info).toHaveBeenCalledWith(expect.stringContaining('mp-weixin'))
+    expect(mocks.logger.info).not.toHaveBeenCalledWith(expect.stringContaining('mp-jd'))
     expect(mocks.loadConfig).not.toHaveBeenCalled()
     expect(mocks.open).not.toHaveBeenCalled()
   })

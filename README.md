@@ -125,7 +125,7 @@ export default defineConfig({
 ```
 
 - `env` 的 `mode` 不能是 `local`。
-- `mpDevTools.open` 复用 `@uni-helper/deploy` 的 `open` 能力，产物目录自动使用本次 dev 的输出目录；需要像 `unh deploy` 一样为平台安装 CI 包并在 `deploy` 字段配置平台信息，工具安装路径通过 `deploy.<平台>.devToolsInstallPath` 指定。
+- `mpDevTools.open` 使用本次 `dev` 的输出目录，覆盖平台级 `projectPath`。请按[部署](#部署)说明安装对应的 CI 包并配置平台信息；工具安装路径可通过 `deploy.<平台>.devToolsInstallPath` 指定。
 - `autoGenerate` 已废弃，无需配置。
 
 完整文档见 [uni-helper.js.org/unh](https://uni-helper.js.org/unh)。
@@ -192,7 +192,7 @@ unh deploy preview wx     # 指定动作
 | `preview` | 上传代码作为开发版并生成预览二维码 |
 | `open` | 打开小程序开发者工具 |
 
-支持平台：`mp-weixin`、`mp-alipay`、`mp-toutiao`、`mp-baidu`、`mp-jd`、`mp-dingtalk`。
+支持平台：`mp-weixin`、`mp-alipay`、`mp-toutiao`、`mp-baidu`、`mp-jd`、`mp-dingtalk`。其中 `mp-jd` 不支持 `open` 和 `mpDevTools.open`。
 
 常用选项：`-p, --platform`、`-a, --action`、`--cwd`、`--config`、`--app-version`、`--desc`、`--project-path`。
 

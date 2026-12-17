@@ -169,11 +169,7 @@ export interface UniHelperConfig {
    */
   hbuilder?: HBuilderConfig
   /**
-   * 小程序部署配置，由 `@uni-helper/deploy` 提供的 `unh deploy` 命令读取。
-   *
-   * 字段与 `@uni-helper/deploy` 的配置文件完全一致，直接复用其
-   * `DeployUserConfig` 类型，无需重复声明；该字段被 `unh deploy` 之外的
-   * 命令原样忽略。
+   * 小程序部署配置，供 `unh deploy` 和启用 `mpDevTools.open` 的 `unh dev` 使用。
    *
    * @example
    * ```ts

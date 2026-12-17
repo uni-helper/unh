@@ -138,6 +138,19 @@ describe('preGenerateConfigFiles', () => {
       expect(fs.readFileSync(manifestPath, 'utf8')).toBe('{ "name": "existing" }')
     })
 
+    it('其他进程抢先创建的占位文件应保留', ({ onTestFinished }) => {
+      const manifestPath = path.join(cwd, 'src/manifest.json')
+      fs.mkdirSync(path.dirname(manifestPath))
+      fs.writeFileSync(manifestPath, '{}')
+      const exists = vi.spyOn(fs, 'existsSync').mockReturnValueOnce(false)
+      onTestFinished(() => exists.mockRestore())
+
+      preGenerateConfigFiles('h5')
+
+      expect(syncMock).toHaveBeenCalledOnce()
+      expect(fs.readFileSync(manifestPath, 'utf8')).toBe('{}')
+    })
+
     it('未安装 manifest 插件时不应写占位文件', () => {
       isPackageExistsMock.mockImplementation(
         pkg => pkg === '@uni-helper/vite-plugin-uni-pages',

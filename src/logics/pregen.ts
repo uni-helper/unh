@@ -4,7 +4,6 @@ import { sync } from 'cross-spawn'
 import { yellow } from 'kolorist'
 import { isPackageExists } from 'local-pkg'
 import path from 'pathe'
-import { ensureJsonSync } from '@/utils'
 import { resolveUniPlatform } from './platform'
 
 /**
@@ -21,8 +20,7 @@ await resolveConfig({ root: process.cwd(), logLevel: 'silent' }, 'build', 'produ
 process.exit(0)
 `
 
-/** 占位 manifest.json 的内容，和 `ensureJsonSync` 的默认写入保持一致 */
-const MANIFEST_PLACEHOLDER = JSON.stringify({}, null, 2)
+const MANIFEST_PLACEHOLDER = '{}'
 
 /**
  * manifest.json 的落盘位置，和 vite-plugin-uni-manifest 的规则对齐：
@@ -56,9 +54,17 @@ export function preGenerateConfigFiles(platform: string): void {
   // ENOENT 退出，uni 命令随后同样报错，所以先放一个空对象占位；插件跑起来后
   // 会把它覆盖成真实内容。
   const manifestPath = resolveManifestPath()
-  const createdManifestPlaceholder = hasManifestPlugin && !fs.existsSync(manifestPath)
-  if (createdManifestPlaceholder) {
-    ensureJsonSync(manifestPath)
+  let createdManifestPlaceholder = false
+  if (hasManifestPlugin && !fs.existsSync(manifestPath)) {
+    fs.mkdirSync(path.dirname(manifestPath), { recursive: true })
+    try {
+      fs.writeFileSync(manifestPath, MANIFEST_PLACEHOLDER, { flag: 'wx' })
+      createdManifestPlaceholder = true
+    }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
+        throw error
+    }
   }
 
   // @uni-helper/uni-env 在模块导入时读取 UNI_PLATFORM，必须在子进程加载插件前设置；

@@ -1,9 +1,6 @@
 import { Buffer } from 'node:buffer'
-import { existsSync } from 'node:fs'
-import os from 'node:os'
 import { sync } from 'cross-spawn'
-import { basename, dirname, join } from 'pathe'
-import { isMacOS, isWindows } from 'std-env'
+import { basename, dirname } from 'pathe'
 
 // Windows 注册表路径常量
 const WINDOWS_UNINSTALL_REGISTRY_PATHS = [
@@ -14,16 +11,7 @@ const WINDOWS_UNINSTALL_REGISTRY_PATHS = [
 const APP_COMPAT_FLAGS_REGISTRY_PATH = 'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Compatibility Assistant\\Store'
 
 export function findSoftwareInstallLocation(appName: string): string | null {
-  if (isWindows)
-    return findInUninstallRegistry(appName) ?? findInAppCompatFlags(appName)
-
-  if (isMacOS) {
-    return [
-      `/Applications/${appName}.app`,
-      join(os.homedir(), 'Applications', `${appName}.app`),
-    ].find(candidate => existsSync(candidate)) ?? null
-  }
-  return null
+  return findInUninstallRegistry(appName) ?? findInAppCompatFlags(appName)
 }
 
 // 查询失败或超时视为未命中，继续尝试其他来源。

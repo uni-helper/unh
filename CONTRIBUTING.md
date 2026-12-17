@@ -26,7 +26,7 @@
 │   ├── constants/              # 平台清单、终端输出过滤规则、部署平台与动作
 │   ├── logics/                 # 平台别名、uni 子进程、env、预生成、部署、ESM 校验
 │   │   └── hbuilder/           # uni-app x 平台、参数、路径、输出和子进程管理
-│   └── utils/                  # 时间格式化、logger、JSON 文件写入与安装路径探测
+│   └── utils/                  # 时间格式化、logger 与 Windows 安装路径探测
 ├── test/                       # vitest 用例
 ├── playground/                 # 集成示例（workspace 成员，不发布）
 │   ├── uni-app/                # uni-app 示例
@@ -121,7 +121,7 @@ uni-app x 项目通过 `@uni-helper/jsonu` 按目标平台读取条件编译配�
 
 `unh deploy` 是另一条独立链路：平台和动作先在 `src/logics/deploy.ts` 里校验（`src/constants/deploy.ts` 存了一份可部署平台清单，避免为了校验去加载部署 SDK），通过后才 `await import('@uni-helper/deploy')` 调 SDK，结果由 `reportDeployResults` 汇总，有失败就把 `process.exitCode` 设成 1，不抛异常。
 
-`src/logics/devtools.ts` 接收本次命令的平台、输出目录和 `mpDevTools` 配置，通过动态 import 的 `@uni-helper/deploy` 的 `open()` 打开开发者工具：先 `loadConfig` 读取 `deploy` 字段与环境变量，再把本次 dev 输出目录写进对应平台的 `projectPath`。`src/utils/findSoftware.ts` 负责探测安装目录，HBuilder V 在 Windows 上使用它。
+`src/logics/devtools.ts` 接收本次命令的平台、输出目录和 `mpDevTools` 配置，通过动态 import 的 `@uni-helper/deploy` 的 `open()` 打开开发者工具：先 `loadConfig` 读取 `deploy` 字段与环境变量，再把本次 dev 输出目录写进对应平台的 `projectPath`。`src/utils/findSoftware.ts` 仅用于在 Windows 上探测 HBuilder V 的安装目录。
 
 ## 提交规范
 

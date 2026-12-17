@@ -5,7 +5,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
-import { normalize } from 'pathe'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runCli } from '../src/cli/run'
 
@@ -13,23 +12,14 @@ const mocks = vi.hoisted(() => ({
   spawn: vi.fn(),
   sync: vi.fn(() => ({ status: 0 })),
   loadConfig: vi.fn(),
-  deployLoadConfig: vi.fn(),
-  deployOpen: vi.fn(),
+  openMPDevtools: vi.fn(),
   loggerError: vi.fn(),
   log: vi.fn(),
   assertEsmProject: vi.fn(),
 }))
 
 vi.mock('cross-spawn', () => ({ spawn: mocks.spawn, sync: mocks.sync }))
-vi.mock('@uni-helper/deploy', () => {
-  const platforms = ['mp-weixin', 'mp-alipay', 'mp-toutiao', 'mp-baidu', 'mp-jd', 'mp-dingtalk']
-  return {
-    PLATFORMS: platforms,
-    normalizePlatform: (platform: string) => platforms.includes(platform) ? platform : undefined,
-    loadConfig: mocks.deployLoadConfig,
-    open: mocks.deployOpen,
-  }
-})
+vi.mock('../src/logics/devtools', () => ({ openMPDevtools: mocks.openMPDevtools }))
 vi.mock('local-pkg', () => ({
   getPackageInfoSync: () => undefined,
   isPackageExists: (name: string) => name === '@uni-helper/vite-plugin-uni-pages',
@@ -61,8 +51,6 @@ describe('从 cac 入口到子进程', () => {
       hooks,
     }
     mocks.loadConfig.mockResolvedValue({ config })
-    mocks.deployLoadConfig.mockResolvedValue({})
-    mocks.deployOpen.mockResolvedValue([])
     output = '项目 demo 编译成功。\n'
     mocks.spawn.mockImplementation((_, args: string[]) => {
       const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() })
@@ -174,31 +162,12 @@ describe('从 cac 入口到子进程', () => {
       expect(mocks.sync).toHaveBeenLastCalledWith('uni', ['build', '-p', 'mp-weixin', '--mode', 'mp-weixin'], expect.anything())
     })
 
-    it('把去色后的输出目录合并进平台配置并交给部署 SDK 打开开发者工具', async () => {
-      mocks.loadConfig.mockResolvedValueOnce({ config: {
-        ...config,
-        mpDevTools: { open: true },
-      } })
-      mocks.deployLoadConfig.mockResolvedValueOnce({
-        'cwd': dir,
-        'mp-weixin': { appid: 'wx0000000000000000', devToolsInstallPath: '/custom/devtools', projectPath: 'dist/build/mp-weixin' },
-      })
-      output = `运行方式：打开 微信开发者工具, 导入 \x1B[32m${dir}\x1B[39m 运行。\n  ready in 200ms.\n`
+    it('将解析后的平台、去色后的输出目录和开关传给开发者工具', async () => {
+      config.mpDevTools = { open: true }
+      const outputDir = path.join(dir, 'dist/dev/mp-weixin')
+      output = `运行方式：打开 微信开发者工具, 导入 \x1B[32m${outputDir}\x1B[39m 运行。\n  ready in 200ms.\n`
       await run('dev', 'wx')
-      await vi.waitFor(() => expect(mocks.deployOpen).toHaveBeenCalledOnce())
-      expect(mocks.deployLoadConfig).toHaveBeenCalledWith({}, dir)
-      expect(mocks.deployOpen).toHaveBeenCalledWith({
-        platform: 'mp-weixin',
-        cwd: dir,
-        configFile: false,
-        config: expect.objectContaining({
-          'mp-weixin': {
-            appid: 'wx0000000000000000',
-            devToolsInstallPath: '/custom/devtools',
-            projectPath: normalize(dir),
-          },
-        }),
-      })
+      expect(mocks.openMPDevtools).toHaveBeenCalledExactlyOnceWith('mp-weixin', outputDir, { open: true })
     })
 
     it('省略平台时使用 h5，含空格和空字符串的参数保持边界，敏感值仅在回显中隐藏', async () => {

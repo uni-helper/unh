@@ -1,25 +1,12 @@
 import { Buffer } from 'node:buffer'
-import os from 'node:os'
-import { join } from 'pathe'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { findSoftwareInstallLocation } from '../src/utils/findSoftware'
 
-const mocks = vi.hoisted(() => ({
-  sync: vi.fn(),
-  existsSync: vi.fn(),
-  platform: { isMacOS: false, isWindows: true },
-}))
+const mocks = vi.hoisted(() => ({ sync: vi.fn() }))
+vi.mock('cross-spawn', () => mocks)
 
-vi.mock('cross-spawn', () => ({ sync: mocks.sync }))
-vi.mock('node:fs', () => ({ existsSync: mocks.existsSync }))
-vi.mock('std-env', () => mocks.platform)
-
-describe('安装路径探测', () => {
-  beforeEach(() => {
-    vi.resetAllMocks()
-    mocks.platform.isMacOS = false
-    mocks.platform.isWindows = true
-  })
+describe('在 Windows 上探测安装路径', () => {
+  beforeEach(() => vi.resetAllMocks())
 
   it('优先查卸载注册表，保留带空格的安装路径并按 GBK 解码', () => {
     const stdout = Buffer.concat([Buffer.from('INSTALL_LOCATION|C:\\Program Files\\'), Buffer.from('d6d0cec4', 'hex')])
@@ -48,14 +35,5 @@ describe('安装路径探测', () => {
   it('查询超时或失败时返回未找到', () => {
     mocks.sync.mockReturnValue({ status: null, error: new Error('超时') })
     expect(findSoftwareInstallLocation('App')).toBeNull()
-  })
-
-  it('在 macOS 上按系统和用户目录的顺序查找', () => {
-    mocks.platform.isMacOS = true
-    mocks.platform.isWindows = false
-    mocks.existsSync.mockReturnValueOnce(false).mockReturnValueOnce(true)
-    expect(findSoftwareInstallLocation('Demo')).toBe(join(os.homedir(), 'Applications/Demo.app'))
-    expect(mocks.existsSync).toHaveBeenNthCalledWith(1, '/Applications/Demo.app')
-    expect(mocks.sync).not.toHaveBeenCalled()
   })
 })

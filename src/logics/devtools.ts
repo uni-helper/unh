@@ -1,4 +1,3 @@
-import type { DeployUserConfig } from '@uni-helper/deploy'
 import type { UniHelperConfig } from '@/config'
 import type { Platform } from '@/constants'
 import process from 'node:process'
@@ -20,26 +19,21 @@ export async function openMPDevtools(platform: Platform, outputDir: string, conf
     // 部署 SDK 及二维码相关依赖较重，仅在真正需要打开开发者工具时加载
     const { loadConfig, normalizePlatform, open, PLATFORMS } = await import('@uni-helper/deploy')
     const deployPlatform = normalizePlatform(platform)
-    if (!deployPlatform) {
+    const supportsOpen = (name: typeof PLATFORMS[number]) => name !== 'mp-jd'
+    if (!deployPlatform || !supportsOpen(deployPlatform)) {
       const name = PLATFORM_DESCRIPTIONS[platform]?.replace(/小程序$/, '') ?? platform
       logger.warn(`暂不支持自动打开${bold(`${name}开发者工具`)}`)
-      logger.info(`支持的平台: ${PLATFORMS.join('、')}`)
+      logger.info(`支持的平台: ${PLATFORMS.filter(supportsOpen).join('、')}`)
       return
     }
 
     const cwd = process.cwd()
     const resolved = await loadConfig({}, cwd)
     const platformConfig = resolved[deployPlatform]
-    const deployConfig: DeployUserConfig = platformConfig
-      ? {
-          ...resolved,
-          [deployPlatform]: {
-            ...platformConfig,
-            projectPath: outputDir,
-          },
-        }
-      : resolved
-    await open({ platform: deployPlatform, cwd, config: deployConfig, configFile: false })
+    if (platformConfig)
+      platformConfig.projectPath = outputDir
+
+    await open({ platform: deployPlatform, cwd, config: resolved, configFile: false })
   }
   catch (error) {
     logger.error(`打开小程序开发者工具失败: ${error instanceof Error ? error.message : error}`)
