@@ -59,7 +59,7 @@ pnpm -C playground/uni-app-x run dev       # uni-app x 示例：unh dev，默认
 pnpm -C playground/uni-app-x run build     # uni-app x 示例：unh build，实际执行 cli publish h5（需登录 HBuilder V）
 ```
 
-`playground/uni-app/unh.config.ts` 打开了 hooks、env 和 mpDevTools，验证这几块功能时改它；`playground/uni-app-x/unh.config.ts` 演示平台别名和 hooks。
+`playground/uni-app/unh.config.ts` 打开了 hooks 和 env，验证这几块功能时改它；`mpDevTools.open` 依赖部署 SDK 与 `deploy` 字段配置，验证时再临时打开。`playground/uni-app-x/unh.config.ts` 演示平台别名和 hooks。
 
 ## 依赖版本管理
 
@@ -95,10 +95,10 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu、m
 - `test/deploy.test.ts`、`test/deploy-command.test.ts`：部署平台/动作解析与命令组装，`@uni-helper/deploy` 的 `deploy` 用 mock 替换。
 - `test/pregen.test.ts`：mock `cross-spawn` 和 `local-pkg`，断言预生成脚本调用参数、失败时的降级行为，以及 `manifest.json` 占位的写入与清理。
 - `test/esm.test.ts`：mock `local-pkg` 的 `loadPackageJSONSync`，覆盖 ESM、CJS、缺 `package.json` 三种情况。
-- `test/config.test.ts`：mock `unconfig`，断言 `autoGenerate` 废弃警告和 `mpDevTools.cliPath` 部分配置类型。
+- `test/config.test.ts`：mock `unconfig`，断言 `autoGenerate` 废弃警告。
 - `test/parser.test.ts` 覆盖平台别名、SSR 参数组装和日志脱敏。
 - `test/env.test.ts` 使用临时目录验证环境变量合并、展开和类型声明，覆盖非法标识符键名。
-- `test/devtools.test.ts` 和 `test/findSoftware.test.ts` 覆盖微信工具启动、安装路径探测与错误提示。
+- `test/devtools.test.ts` mock `@uni-helper/deploy`，覆盖自动打开开发者工具的开关、平台校验与配置合并；`test/findSoftware.test.ts` 覆盖安装路径探测。
 - `test/project.test.ts` 使用真实的 `@uni-helper/jsonu` 验证项目识别和条件编译。
 - `test/cli-run.test.ts` 从 cac 入口验证参数透传、子进程失败处理、命令回显、平台清单与钩子时机。外部子进程使用 mock。
 - `test/hbuilder.test.ts` 覆盖 CLI 探测、命令组装、退出码为 0 的错误、运行状态查询、产物检查与异常处理。
@@ -121,7 +121,7 @@ uni-app x 项目通过 `@uni-helper/jsonu` 按目标平台读取条件编译配�
 
 `unh deploy` 是另一条独立链路：平台和动作先在 `src/logics/deploy.ts` 里校验（`src/constants/deploy.ts` 存了一份可部署平台清单，避免为了校验去加载部署 SDK），通过后才 `await import('@uni-helper/deploy')` 调 SDK，结果由 `reportDeployResults` 汇总，有失败就把 `process.exitCode` 设成 1，不抛异常。
 
-`src/logics/devtools.ts` 接收本次命令的平台、输出目录和开发者工具配置，目前只支持自动打开微信开发者工具。`src/utils/findSoftware.ts` 负责探测安装目录，HBuilder V 在 Windows 上也会使用它。
+`src/logics/devtools.ts` 接收本次命令的平台、输出目录和 `mpDevTools` 配置，通过动态 import 的 `@uni-helper/deploy` 的 `open()` 打开开发者工具：先 `loadConfig` 读取 `deploy` 字段与环境变量，再把本次 dev 输出目录写进对应平台的 `projectPath`。`src/utils/findSoftware.ts` 负责探测安装目录，HBuilder V 在 Windows 上使用它。
 
 ## 提交规范
 

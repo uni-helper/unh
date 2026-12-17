@@ -1,66 +1,47 @@
+import type { DeployUserConfig } from '@uni-helper/deploy'
 import type { UniHelperConfig } from '@/config'
 import type { Platform } from '@/constants'
 import process from 'node:process'
-import { spawn } from 'cross-spawn'
 import { bold } from 'kolorist'
-import { join, resolve } from 'pathe'
-import { isMacOS } from 'std-env'
 import { PLATFORM_DESCRIPTIONS } from '@/constants'
-import { ensureJsonSync } from '@/utils'
-import { findSoftwareInstallLocation } from '@/utils/findSoftware'
 import { logger } from '@/utils/log'
 
-export function openMPDevtools(platform: Platform, outputDir: string, config: UniHelperConfig['mpDevTools']) {
+/**
+ * 通过 `@uni-helper/deploy` 的 open 能力打开小程序开发者工具。
+ *
+ * 产物目录固定为本次 dev 的输出目录，平台凭据、`devToolsInstallPath` 等其余配置
+ * 沿用 `deploy` 字段与环境变量。
+ */
+export async function openMPDevtools(platform: Platform, outputDir: string, config: UniHelperConfig['mpDevTools']): Promise<void> {
   if (!config?.open || !platform.startsWith('mp'))
     return
-  if (platform !== 'mp-weixin') {
-    const name = PLATFORM_DESCRIPTIONS[platform]?.replace(/小程序$/, '') ?? platform
-    logger.warn(`暂不支持自动打开${bold(`${name}开发者工具`)}`)
-    logger.info('支持的平台: mp-weixin')
-    return
-  }
 
   try {
-    const installPath = findSoftwareInstallLocation(isMacOS ? 'wechatwebdevtools' : '微信开发者工具')
-    if (!installPath) {
-      logger.error(`${platform} 开发者工具未安装或无法检测到`)
+    // 部署 SDK 及二维码相关依赖较重，仅在真正需要打开开发者工具时加载
+    const { loadConfig, normalizePlatform, open, PLATFORMS } = await import('@uni-helper/deploy')
+    const deployPlatform = normalizePlatform(platform)
+    if (!deployPlatform) {
+      const name = PLATFORM_DESCRIPTIONS[platform]?.replace(/小程序$/, '') ?? platform
+      logger.warn(`暂不支持自动打开${bold(`${name}开发者工具`)}`)
+      logger.info(`支持的平台: ${PLATFORMS.join('、')}`)
       return
     }
 
-    const custom = config.cliPath?.[platform]
-    const cliPath = custom
-      ? typeof custom === 'string' ? custom : custom[isMacOS ? 'mac' : 'windows']
-      : join(installPath, isMacOS ? 'Contents/MacOS/cli' : 'cli.bat')
-    if (!cliPath)
-      return
-
-    const projectPath = resolve(process.cwd(), outputDir)
-    ensureJsonSync(join(projectPath, 'project.config.json'), {
-      appid: 'touristappid',
-      projectname: 'empty',
-    })
-
-    const child = spawn(cliPath, ['open', '--project', projectPath], {
-      stdio: 'inherit',
-      cwd: process.cwd(),
-    })
-
-    function onClose(code: number | null) {
-      if (code !== 0) {
-        logger.error(`微信开发者工具打开失败，退出码: ${code}`)
-        logger.info('请检查开发者工具服务端口是否已开启')
-        logger.info('具体操作: 开发者工具 -> 设置 -> 安全设置 -> 开启服务端口')
-      }
-    }
-
-    child.once('close', onClose)
-    child.once('error', (error) => {
-      child.off('close', onClose)
-      logger.error(`微信开发者工具打开失败: ${error.message}`)
-      logger.info('请检查开发者工具是否已安装并配置正确路径')
-    })
+    const cwd = process.cwd()
+    const resolved = await loadConfig({}, cwd)
+    const platformConfig = resolved[deployPlatform]
+    const deployConfig: DeployUserConfig = platformConfig
+      ? {
+          ...resolved,
+          [deployPlatform]: {
+            ...platformConfig,
+            projectPath: outputDir,
+          },
+        }
+      : resolved
+    await open({ platform: deployPlatform, cwd, config: deployConfig, configFile: false })
   }
   catch (error) {
-    logger.error(`微信开发者工具打开失败: ${error instanceof Error ? error.message : error}`)
+    logger.error(`打开小程序开发者工具失败: ${error instanceof Error ? error.message : error}`)
   }
 }

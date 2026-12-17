@@ -32,5 +32,4 @@ export const PLATFORM_DESCRIPTIONS = {
 } as const
 
 export type Platform = keyof typeof PLATFORM_DESCRIPTIONS
-export type MPPlatform = Extract<Platform, `mp-${string}`>
 export const PLATFORM = Object.keys(PLATFORM_DESCRIPTIONS) as readonly Platform[]

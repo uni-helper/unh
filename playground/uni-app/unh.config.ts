@@ -22,8 +22,5 @@ export default defineConfig({
   },
   env: {
     root: 'envs'
-  },
-	mpDevTools: {
-		open: true,
-	}
+  }
 })

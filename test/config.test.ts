@@ -1,4 +1,3 @@
-import type { UniHelperConfig } from '../src/config'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loadCliConfig } from '../src/cli/config'
 
@@ -24,14 +23,5 @@ describe('loadCliConfig', () => {
     loadConfig.mockResolvedValueOnce({ config: {} })
     await loadCliConfig()
     expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('mpDevTools.cliPath 应允许只配置部分平台', () => {
-    const config: UniHelperConfig = {
-      mpDevTools: {
-        cliPath: { 'mp-weixin': '/path/to/cli' },
-      },
-    }
-    expect(config.mpDevTools?.cliPath?.['mp-weixin']).toBe('/path/to/cli')
   })
 })

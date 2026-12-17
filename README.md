@@ -96,7 +96,7 @@ pnpm dev wx
 | `platform.alias` | 平台别名 |
 | `hooks` | `prepare`、`dev`、`onDevAfter`、`build`、`onBuildAfter` |
 | `env` | 加载环境变量并生成类型声明，默认关闭 |
-| `mpDevTools` | 自动打开微信开发者工具 |
+| `mpDevTools` | `unh dev` 就绪后自动打开小程序开发者工具 |
 | `hbuilder` | uni-app x 使用的 HBuilder V CLI 路径，默认自动探测 |
 | `deploy` | 部署配置，字段同 `@uni-helper/deploy` |
 
@@ -120,15 +120,12 @@ export default defineConfig({
   },
   mpDevTools: {
     open: true,
-    cliPath: {
-      'mp-weixin': '/Applications/wechatwebdevtools.app/Contents/MacOS/cli',
-    },
   },
 })
 ```
 
 - `env` 的 `mode` 不能是 `local`。
-- `mpDevTools.open` 目前只支持 `mp-weixin`。
+- `mpDevTools.open` 复用 `@uni-helper/deploy` 的 `open` 能力，产物目录自动使用本次 dev 的输出目录；需要像 `unh deploy` 一样为平台安装 CI 包并在 `deploy` 字段配置平台信息，工具安装路径通过 `deploy.<平台>.devToolsInstallPath` 指定。
 - `autoGenerate` 已废弃，无需配置。
 
 完整文档见 [uni-helper.js.org/unh](https://uni-helper.js.org/unh)。

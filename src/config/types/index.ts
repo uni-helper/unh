@@ -1,6 +1,6 @@
 import type { DeployUserConfig } from '@uni-helper/deploy'
 import type { BuildPhase } from '@/cli/types'
-import type { MPPlatform, Platform } from '@/constants'
+import type { Platform } from '@/constants'
 
 export type PlatformAlias = Partial<Record<Platform, string[] | string>>
 
@@ -156,14 +156,12 @@ export interface UniHelperConfig {
    */
   mpDevTools?: {
     /**
-     * 是否自动打开小程序开发者工具
+     * 是否在 `unh dev` 就绪后自动打开小程序开发者工具
+     * 复用 `@uni-helper/deploy` 的 `open` 能力，产物目录自动使用本次 dev 的输出目录；
+     * 平台凭据、`devToolsInstallPath` 等配置沿用 `deploy` 字段与环境变量
      * @default false
      */
     open?: boolean
-    /**
-     * 小程序开发者工具路径配置
-     */
-    cliPath?: Partial<Record<MPPlatform, CliPathConfig>>
   }
   /**
    * HBuilder V 配置
