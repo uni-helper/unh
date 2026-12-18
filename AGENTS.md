@@ -1,6 +1,6 @@
 # unh
 
-`@uni-helper/unh` 是 uni-app 命令的一层封装：`dev` / `build` 前先在子进程里触发 vite 插件把 `pages.json`、`manifest.json` 生成到磁盘，再转发成 `uni dev -p <platform>` / `uni build -p <platform>`，并在前后插入自定义 hook。另有 `unh deploy`，基于 `@uni-helper/deploy` 上传小程序体验版。
+`@uni-helper/unh` 是 uni-app 命令的一层封装：普通 uni-app 项目的 `dev` / `build` 前先在子进程里触发 vite 插件把 `pages.json`、`manifest.json` 生成到磁盘，再转发成 `uni dev -p <platform>` / `uni build -p <platform>`；uni-app x 项目改为通过 HBuilder V CLI 运行和发行。两条路径都会在前后插入自定义 hook。另有 `unh deploy`，基于 `@uni-helper/deploy` 上传小程序体验版。
 
 ## 项目
 
@@ -9,7 +9,7 @@
 - **构建**：tsdown（catalog `cli`）。`tsdown.config.ts` 有两个 entry（`index: 'src/index.ts'`、`cli: 'src/cli/index.ts'`），`dts: true`、`fixedExtension: true`、`clean: true`，产物是 `dist/index.mjs`、`dist/index.d.mts`、`dist/cli.mjs`、`dist/cli.d.mts`。
 - **发布面**：`exports` 只有 `.`（`./dist/index.mjs`）和 `./package.json`；`bin` 是 `unh` → `dist/cli.mjs`；`files: ["dist"]`；`sideEffects: false`；`prepublishOnly` 先跑 `pnpm build`。运行时导出只有 `defineConfig`，类型导出 `UniHelperConfig`、`HookOptions`、`PlatformAlias`、`CliPathConfig`、`ManifestOptions`、`HBuilderConfig`（由 `src/config/index.ts` 的 `export * from './types'` 带出）。
 - **依赖**：全部走 `pnpm-workspace.yaml` 的 catalog，`package.json` 里写 `catalog:`。catalog 的分工：默认 catalog 放主包运行时依赖，`cli` 放构建与 lint 工具，`testing` 放 vitest，`types` 放 `@types/*`，`uni-app` 放 playground 整套 uni-app 依赖（`@dcloudio/*` 必须用同一份快照，`vue`、`vite` 跟着编译器版本走）。新增依赖先看能不能塞进现有 catalog，不要在 `package.json` 里写具体版本。`unh deploy` 和启用 `mpDevTools.open` 的 `unh dev` 按需加载 `@uni-helper/deploy`。
-- **workspace**：`pnpm-workspace.yaml` 的 `packages` 列了 `playground/uni-app`、`playground/uni-app-x`、`docs`、`packages/*`、`examples/*`，实际只有 `playground/uni-app/`（uni-app 示例）和 `playground/uni-app-x/`（独立的 uni-app x 示例，通过 HBuilder V CLI 运行）存在；发布包在仓库根目录。
+- **workspace**：`pnpm-workspace.yaml` 的 `packages` 只有 `playground/uni-app` 和 `playground/uni-app-x` 两个示例（后者通过 HBuilder V CLI 运行）；发布包在仓库根目录。
 - **发布**：`bumpp` 升版本打 `v*` tag，`.github/workflows/release.yml` 复用 `sxzz/workflows` 的 release 工作流（`publish: true`，OIDC）。
 - **使用前提**：普通 uni-app 项目只支持 ESM，`assertEsmProject()` 在 CLI 入口做检查，非 ESM 直接 `process.exit(1)`。uni-app x 项目跳过此检查。
 
@@ -58,7 +58,7 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu / m
 | `src/constants/platform.ts` | `PLATFORM_DESCRIPTIONS` 保存平台中文说明，`Platform` 与普通项目的 `unh platform` 清单均从这里派生。 |
 | `src/constants/deploy.ts` | 根据部署 SDK 的平台与动作类型维护中文标签，派生命令帮助和校验清单。这里只导入类型，避免提前加载 SDK。 |
 | `src/constants/terminal.ts` | `TERMINAL_SKIP_OUTPUTS`（整段丢弃的输出）、`HBUILDER_SKIP_OUTPUTS`（HBuilder V 额外丢弃的编译提示）与 `TERMINAL_DEV_FLAG`（`'ready in'`）。 |
-| `src/config/` | `defineConfig`（原样返回参数）与 `UniHelperConfig` 等对外类型，配置项默认值的注释都写在类型上。`mpDevTools` 只有 `open` 开关，工具路径与平台凭据复用 `deploy` 字段。`autoGenerate` 类型还在但标了 `@deprecated`，留着只为兼容。 |
+| `src/config/` | `defineConfig`（原样返回参数）与 `UniHelperConfig` 等对外类型，配置项默认值的注释都写在类型上。`mpDevTools` 只有 `open` 开关且仅普通 uni-app 生效，工具路径与平台凭据复用 `deploy` 字段；`uniappx.hbuilderV.cliPath` 仅 uni-app x 生效。`autoGenerate` 类型还在但标了 `@deprecated`，留着只为兼容。 |
 | `src/utils/` | `formatTime12Hour`、`logger`（consola，关掉日期）。`findSoftware.ts` 仅用于 Windows，查注册表（PowerShell `-EncodedCommand`）和兼容性助手，输出按 GBK 解码。 |
 
 普通 uni-app 的 `unh dev` / `unh build` 顺序为 ESM 校验 → 读配置 → 解析平台（含别名）→ 加载 env → `composeUniArgs` → `preGenerateConfigFiles` → 前置 hook → 执行 uni 命令 → 后置 hook。uni-app x 先校验 HBuilder V 参数与 CLI 路径，再加载 env，跳过预生成。
@@ -77,9 +77,9 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu / m
 ## Conventions
 
 - **注释和文档一律写中文**，对外配置项在类型上用 JSDoc 写清默认值和副作用，不要复述代码。
-- **lint** 用 `@antfu/eslint-config`（`type: 'lib'`、`pnpm: true`），忽略 `playground`、`src/manifest.json`、`src/pages.json`。不要用 `eslint-disable` 绕过规则。markdown 也在检查范围内，README 和 CONTRIBUTING 的代码块会被一起 lint。
+- **lint** 用 `@antfu/eslint-config`（`type: 'lib'`、`pnpm: true`），忽略 `playground`。不要用 `eslint-disable` 绕过规则。markdown 也在检查范围内，README 和 CONTRIBUTING 的代码块会被一起 lint。
 - **`dist/` 不进 git**（在 `.gitignore` 里），由 `pnpm build` 和 `prepublishOnly` 产出。playground 读的就是 `dist/`，改完 `src/` 先构建。
-- **提交信息**遵循 Conventional Commits，实际用过 `chore` / `refactor` / `feat` / `docs` / `fix` / `ci`。仓库不挂 git hook，提交前自己跑 `pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build`。
+- **提交信息**遵循 Conventional Commits，实际用过 `chore` / `refactor` / `feat` / `docs` / `fix` / `ci` / `test`。仓库不挂 git hook，提交前自己跑 `pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build`。
 - **子进程统一用 `cross-spawn`**，不要换成 `node:child_process`：`uni`、`pnpm dlx` 在 Windows 上都是 `.cmd` / `.bat`，原生 `spawn` 直接调会失败。`executeUniCommandOnDev` 还需要按 chunk 监听 stdout（多行正则匹配 + 在 `ready in` 处 resolve），`tinyexec` 这类行级异步迭代器替不了。
 - **依赖版本只改 `pnpm-workspace.yaml` 的 catalog 条目**，不要在 `package.json` 里写死具体版本。
 - **测试用 mock 隔离外部进程**（`cross-spawn`、`local-pkg`、`unconfig`、`@uni-helper/deploy`），不要改成真起子进程或真发请求。`test/cli-run.test.ts` 从 cac 入口验证命令执行流程。

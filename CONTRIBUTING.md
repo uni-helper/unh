@@ -98,7 +98,7 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu、m
 - `test/config.test.ts`：mock `unconfig`，断言 `autoGenerate` 废弃警告。
 - `test/parser.test.ts` 覆盖平台别名、SSR 参数组装和日志脱敏。
 - `test/env.test.ts` 使用临时目录验证环境变量合并、展开和类型声明，覆盖非法标识符键名。
-- `test/devtools.test.ts` mock `@uni-helper/deploy`，覆盖自动打开开发者工具的开关、平台校验与配置合并；`test/findSoftware.test.ts` 覆盖安装路径探测。
+- `test/devtools.test.ts` mock `@uni-helper/deploy`，覆盖自动打开开发者工具的开关、平台校验与配置合并；`test/findSoftware.test.ts` 覆盖 Windows 安装路径探测。
 - `test/project.test.ts` 使用真实的 `@uni-helper/jsonu` 验证项目识别和条件编译。
 - `test/cli-run.test.ts` 从 cac 入口验证参数透传、子进程失败处理、命令回显、平台清单与钩子时机。外部子进程使用 mock。
 - `test/hbuilder.test.ts` 覆盖 CLI 探测、命令组装、退出码为 0 的错误、运行状态查询、产物检查与异常处理。
@@ -146,7 +146,7 @@ pnpm typecheck
 
 - 一个 PR 处理一个问题，顺手改的内容单独开。
 - 改了命令行为或配置项，同步更新 `README.md`；文档站正文在 [uni-helper/website](https://github.com/uni-helper/website) 仓库的 `content/unh/` 目录，需要另外提 PR。
-- 等 CI 的 lint 与 test 两个 job 通过。涉及预生成和部署的改动注意路径差异，test job 在 macOS 和 Windows 上也会跑。
+- 等 CI 的 `test` job 通过。涉及预生成和部署的改动注意路径差异，test job 在 macOS 和 Windows 上也会跑。
 - 方案不确定时先开 issue 讨论，别直接写完再提。
 
 ## 发布

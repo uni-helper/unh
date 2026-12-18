@@ -17,7 +17,7 @@
   <a href="https://github.com/FliPPeDround"><img src="https://img.shields.io/badge/Author%20%26%20Maintainer-FliPPeDround-blue?style=for-the-badge" alt="Author & Maintainer"></a>
 </p>
 
-uni-app 命令的一层封装：`dev` / `build` 前先预生成 `pages.json`、`manifest.json`，再转发给 `uni`，并提供平台别名、hooks、环境变量加载、自动打开开发者工具和小程序部署。
+uni-app 命令的一层封装：普通 uni-app 项目的 `dev` / `build` 前先预生成 `pages.json`、`manifest.json`，再转发给 `uni`；uni-app x 项目通过 HBuilder V CLI 运行和发行。另提供平台别名、hooks、环境变量加载、自动打开开发者工具和小程序部署。
 
 不想看文档？直接问 AI 🤖 <a href="https://deepwiki.com/uni-helper/unh"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
 
@@ -96,8 +96,8 @@ pnpm dev wx
 | `platform.alias` | 平台别名 |
 | `hooks` | `prepare`、`dev`、`onDevAfter`、`build`、`onBuildAfter` |
 | `env` | 加载环境变量并生成类型声明，默认关闭 |
-| `mpDevTools` | `unh dev` 就绪后自动打开小程序开发者工具 |
-| `uniappx.hbuilderV` | uni-app x 使用的 HBuilder V CLI 路径，默认自动探测 |
+| `mpDevTools` | 普通 uni-app 项目在 `unh dev` 就绪后自动打开小程序开发者工具 |
+| `uniappx.hbuilderV.cliPath` | uni-app x 使用的 HBuilder V CLI 路径，默认自动探测 |
 | `deploy` | 部署配置，字段同 `@uni-helper/deploy` |
 
 ```ts
@@ -125,7 +125,7 @@ export default defineConfig({
 ```
 
 - `env` 的 `mode` 不能是 `local`。
-- `mpDevTools.open` 使用本次 `dev` 的输出目录，覆盖平台级 `projectPath`。请按[部署](#部署)说明安装对应的 CI 包并配置平台信息；工具安装路径可通过 `deploy.<平台>.devToolsInstallPath` 指定。
+- `mpDevTools.open` 仅对普通 uni-app 项目生效，使用本次 `dev` 的输出目录，覆盖平台级 `projectPath`。请按[部署](#部署)说明安装对应的 CI 包并配置平台信息；工具安装路径可通过 `deploy.<平台>.devToolsInstallPath` 指定。uni-app x 的开发者工具由 HBuilder V 启动。
 - `autoGenerate` 已废弃，无需配置。
 
 完整文档见 [uni-helper.js.org/unh](https://uni-helper.js.org/unh)。

@@ -8,9 +8,6 @@ shellEmulator: true
 packages:
   - playground/uni-app
   - playground/uni-app-x
-  - docs
-  - packages/*
-  - examples/*
 
 allowBuilds:
   core-js: true

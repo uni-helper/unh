@@ -153,6 +153,7 @@ export interface UniHelperConfig {
   }
   /**
    * 小程序开发者工具配置
+   * 仅普通 uni-app 项目生效，uni-app x 的开发者工具由 HBuilder V 启动
    */
   mpDevTools?: {
     /**
