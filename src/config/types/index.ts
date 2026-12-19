@@ -51,7 +51,7 @@ export type CliPathConfig = string | PlatformSpecificString
 
 /**
  * HBuilder V 配置
- * uni-app x 项目（根目录 manifest.json 含 `uni-app-x` 字段）通过 HBuilder V CLI 运行和发行
+ * uni-app x 项目通过 HBuilder V CLI 运行和发行
  */
 export interface HBuilderConfig {
   /**
@@ -60,6 +60,28 @@ export interface HBuilderConfig {
    * 显式配置的文件不存在时直接报错。
    */
   cliPath?: CliPathConfig
+}
+
+/**
+ * uni-app x 项目配置
+ * 在配置中设置 `uniappx`（对象或 `true`）即视为 uni-app x 项目
+ */
+export interface UniAppXConfig {
+  /**
+   * HBuilder V 配置
+   * uni-app x 项目通过 HBuilder V CLI 运行和发行
+   */
+  hbuilderV?: HBuilderConfig
+  /**
+   * uni-app x 项目目录的完整路径（绝对路径，目录内包含 manifest.json）
+   * 同时配置时优先于 `relativePath`，默认使用当前工作目录
+   */
+  path?: string
+  /**
+   * uni-app x 项目目录相对当前工作目录的路径，例如项目在 `src` 下时传 `'src'`
+   * 未配置 `path` 时生效，默认使用当前工作目录
+   */
+  relativePath?: string
 }
 
 /**
@@ -166,15 +188,9 @@ export interface UniHelperConfig {
   }
   /**
    * uni-app x 配置
-   * 仅 uni-app x 项目（根目录 manifest.json 含 `uni-app-x` 字段）生效
+   * 配置为对象或 `true` 时按 uni-app x 项目处理，未配置或设为 `false` 时为普通 uni-app 项目
    */
-  uniappx?: {
-    /**
-     * HBuilder V 配置
-     * uni-app x 项目通过 HBuilder V CLI 运行和发行
-     */
-    hbuilderV?: HBuilderConfig
-  }
+  uniappx?: boolean | UniAppXConfig
   /**
    * 小程序部署配置，供 `unh deploy` 和启用 `mpDevTools.open` 的 `unh dev` 使用。
    *

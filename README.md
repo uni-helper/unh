@@ -29,7 +29,7 @@ uni-app 命令的一层封装：普通 uni-app 项目的 `dev` / `build` 前先�
 pnpm i -D @uni-helper/unh
 ```
 
-普通 uni-app 项目需要在 `package.json` 中设置 `"type": "module"`，uni-app x 项目不需要。
+项目需要在 `package.json` 中设置 `"type": "module"`。
 
 ## 快速开始
 
@@ -97,7 +97,10 @@ pnpm dev wx
 | `hooks` | `prepare`、`dev`、`onDevAfter`、`build`、`onBuildAfter` |
 | `env` | 加载环境变量并生成类型声明，默认关闭 |
 | `mpDevTools` | 普通 uni-app 项目在 `unh dev` 就绪后自动打开小程序开发者工具 |
+| `uniappx` | uni-app x 项目开关与配置，设为 `true` 或对象即按 uni-app x 项目处理，默认普通 uni-app |
 | `uniappx.hbuilderV.cliPath` | uni-app x 使用的 HBuilder V CLI 路径，默认自动探测 |
+| `uniappx.path` | uni-app x 项目目录的绝对路径，同时配置时优先于 `uniappx.relativePath` |
+| `uniappx.relativePath` | uni-app x 项目目录相对当前工作目录的路径，未配置 `uniappx.path` 时生效 |
 | `deploy` | 部署配置，字段同 `@uni-helper/deploy` |
 
 ```ts
@@ -132,10 +135,18 @@ export default defineConfig({
 
 ## uni-app x
 
-根目录 `manifest.json` 含 `"uni-app-x"` 字段时识别为 uni-app x 项目：跳过 ESM 检查和预生成，直接使用已有的 `pages.json`、`manifest.json`，通过 [HBuilder V CLI](https://doc.dcloud.net.cn/hbuilderv/cli/) 运行和发行。
+在 `unh.config.ts` 中配置 `uniappx`（对象或 `true`）时按 uni-app x 项目处理，未配置或设为 `false` 时为普通 uni-app 项目：
+
+```ts
+export default defineConfig({
+  uniappx: true,
+})
+```
+
+uni-app x 项目和普通项目一样需要 `"type": "module"`，`dev` / `build` 前也会预生成配置文件；通过 [HBuilder V CLI](https://doc.dcloud.net.cn/hbuilderv/cli/) 运行和发行。
 
 - 需要 macOS 或 Windows，HBuilder V 5.36+
-- 仅支持蒸汽模式：`"uni-app-x": { "vapor": true }`，VDOM 项目请使用 HBuilder X
+- 仅支持蒸汽模式（vapor），VDOM 项目请使用 HBuilder X
 - 按平台要求登录 DCloud 账号，微信平台需配置微信开发者工具路径
 
 ### 平台
@@ -175,6 +186,30 @@ export default defineConfig({
   },
 })
 ```
+
+### 项目目录
+
+默认使用执行 `unh` 时的当前工作目录作为 uni-app x 项目目录（`manifest.json` 需位于该目录）。项目不在当前目录时可二选一配置，同时配置时 `path` 优先：
+
+```ts
+export default defineConfig({
+  uniappx: {
+    // 项目目录的完整绝对路径
+    path: '/Users/me/apps/uni-app-x',
+  },
+})
+```
+
+```ts
+export default defineConfig({
+  uniappx: {
+    // 相对当前工作目录的路径，例如在仓库根目录执行、项目位于 src 下
+    relativePath: 'src',
+  },
+})
+```
+
+HBuilder V 的 `--project`、项目导入、运行状态查询和构建产物检测都基于解析后的项目目录；显式配置的目录不存在时直接报错。
 
 `dev` 就绪后执行一次 `onDevAfter`，`build` 成功后执行 `onBuildAfter`；无法确认成功时以非零状态退出。Web 端未传 `--browser` 时会自动探测本机浏览器。
 

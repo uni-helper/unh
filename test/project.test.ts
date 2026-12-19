@@ -2,96 +2,55 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'pathe'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getProjectType, inspectProject } from '../src/logics/project'
+import { resolveUniAppXProjectPath } from '../src/logics/project'
 
-describe('inspectProject', () => {
+describe('resolveUniAppXProjectPath', () => {
   let dir: string
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unh-project-'))
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unh-project-path-'))
   })
 
   afterEach(() => {
     fs.rmSync(dir, { recursive: true, force: true })
   })
 
-  function writeManifest(content: string) {
-    fs.writeFileSync(path.join(dir, 'manifest.json'), content)
-  }
-
-  it('根目录 manifest.json 含 uni-app-x 字段时识别为 uni-app x 项目', () => {
-    writeManifest(JSON.stringify({ 'name': 'demo', 'uni-app-x': {} }))
-
-    expect(inspectProject(dir).type).toBe('vdom')
+  it('未配置或配置为非对象时使用当前工作目录', () => {
+    expect(resolveUniAppXProjectPath(undefined, dir)).toBe(dir)
+    expect(resolveUniAppXProjectPath(false, dir)).toBe(dir)
+    expect(resolveUniAppXProjectPath(true, dir)).toBe(dir)
+    expect(resolveUniAppXProjectPath({}, dir)).toBe(dir)
   })
 
-  it('普通 uni-app manifest 不算 uni-app x 项目', () => {
-    writeManifest(JSON.stringify({ 'name': 'demo', 'app-plus': {} }))
-
-    expect(inspectProject(dir).type).toBe('uni-app')
+  it('path 使用配置的绝对路径', () => {
+    const projectDir = path.join(dir, 'app')
+    fs.mkdirSync(projectDir)
+    expect(resolveUniAppXProjectPath({ path: projectDir }, dir)).toBe(projectDir)
   })
 
-  it('manifest.json 不存在时不算 uni-app x 项目', () => {
-    expect(inspectProject(dir).type).toBe('uni-app')
+  it('relativePath 相对当前工作目录拼接', () => {
+    const projectDir = path.join(dir, 'src')
+    fs.mkdirSync(projectDir)
+    expect(resolveUniAppXProjectPath({ relativePath: 'src' }, dir)).toBe(projectDir)
   })
 
-  it('manifest.json 无法解析且不含 uni-app-x 键时不算 uni-app x 项目', () => {
-    writeManifest('{ invalid')
-
-    expect(inspectProject(dir).type).toBe('uni-app')
+  it('path 要求绝对路径，relativePath 要求相对路径', () => {
+    fs.mkdirSync(path.join(dir, 'src'))
+    expect(() => resolveUniAppXProjectPath({ path: 'src' }, dir)).toThrow('需要填写绝对路径')
+    expect(() => resolveUniAppXProjectPath({ relativePath: path.join(dir, 'src') }, dir)).toThrow('需要填写相对当前工作目录的路径')
   })
 
-  it('嵌套的 uni-app-x 字段不算项目标记', () => {
-    writeManifest(JSON.stringify({ name: 'demo', nested: { 'uni-app-x': {} } }))
-
-    expect(inspectProject(dir).type).toBe('uni-app')
+  it('同时配置时 path 优先', () => {
+    expect(resolveUniAppXProjectPath({ path: dir, relativePath: 'src' }, dir)).toBe(dir)
+    fs.mkdirSync(path.join(dir, 'src'))
+    expect(() => resolveUniAppXProjectPath({ path: path.join(dir, 'missing'), relativePath: 'src' }, dir)).toThrow('来自配置 uniappx.path')
   })
 
-  it('用 jsonu 识别带注释和尾逗号的 manifest.json', () => {
-    writeManifest(`{
-      // 注释
-      "name": "demo",
-      "uni-app-x": {},
-    }`)
-
-    expect(inspectProject(dir).type).toBe('vdom')
-  })
-
-  it.each([
-    '{\n// "uni-app-x": {},\n"name":"demo"\n}',
-    '{"nested": {"uni-app-x":{}}, /* 注释 */}',
-    '{"desc":"\\"uni-app-x\\":{}",}',
-    '{"uni-app-x":{}, invalid}',
-    '[{"uni-app-x":{}}]',
-  ])('不把注释、嵌套字段或无效文档当成项目标记 (%s)', (text) => {
-    writeManifest(text)
-    expect(inspectProject(dir).type).toBe('uni-app')
-  })
-
-  it('允许 BOM、字符串内的注释字符、连续多层尾逗号和块注释', () => {
-    writeManifest('\uFEFF{"name":"https://demo/,}", "items":[1,/* 注释 */], "uni-app-x":{"vapor":true,},}')
-    expect(inspectProject(dir).type).toBe('vapor')
-  })
-
-  it.each(['{}', '{"vapor":false}', '{"vapor":"true"}'])('未显式启用蒸汽模式时保留 VDOM 项目身份 (%s)', (config) => {
-    writeManifest(`{"uni-app-x":${config}}`)
-    expect(inspectProject(dir)).toEqual({ type: 'vdom', vaporPlatforms: [] })
-  })
-
-  it('用 jsonu 按目标平台和宏裁剪条件编译配置', () => {
-    writeManifest(`{
-      "uni-app-x": {
-        // #ifdef (APP && APP-IOS) || (WEB && VUE3) || MP-WEIXIN
-        "vapor": true,
-        // #else
-        "vapor": false
-        // #endif
-      }
-    }`)
-    const project = inspectProject(dir)
-    expect(project.type).toBe('vapor')
-    for (const platform of ['h5', 'h5:ssr', 'web', 'app-ios', 'mp-weixin'])
-      expect(getProjectType(project, platform)).toBe('vapor')
-    expect(getProjectType(project, 'app-android')).toBe('vdom')
+  it('配置的目录不存在或不是目录时报错', () => {
+    const file = path.join(dir, 'file')
+    fs.writeFileSync(file, '')
+    expect(() => resolveUniAppXProjectPath({ relativePath: 'missing' }, dir)).toThrow('来自配置 uniappx.relativePath')
+    expect(() => resolveUniAppXProjectPath({ path: path.join(dir, 'missing') }, dir)).toThrow('来自配置 uniappx.path')
+    expect(() => resolveUniAppXProjectPath({ relativePath: 'file' }, dir)).toThrow('未找到 uni-app x 项目目录')
   })
 })

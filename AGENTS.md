@@ -7,11 +7,11 @@
 - **语言与类型**：TypeScript，`tsconfig.json` 开 `strict` + `strictNullChecks`，`noEmit: true`，`moduleResolution: "Bundler"`，路径别名 `@/*` → `src/*`（tsdown 与 vitest 各自解析，运行时不生效）。`resolveJsonModule` 打开，`src/cli/run.ts` 直接从 `../../package.json` 读 `version`。
 - **Node / pnpm**：`.node-version` 是 `26`，`packageManager` 是 `pnpm@12.18.0`。`package.json` 没有 `engines` 和 `devEngines`，这两个版本只约束开发环境。
 - **构建**：tsdown（catalog `cli`）。`tsdown.config.ts` 有两个 entry（`index: 'src/index.ts'`、`cli: 'src/cli/index.ts'`），`dts: true`、`fixedExtension: true`、`clean: true`，产物是 `dist/index.mjs`、`dist/index.d.mts`、`dist/cli.mjs`、`dist/cli.d.mts`。
-- **发布面**：`exports` 只有 `.`（`./dist/index.mjs`）和 `./package.json`；`bin` 是 `unh` → `dist/cli.mjs`；`files: ["dist"]`；`sideEffects: false`；`prepublishOnly` 先跑 `pnpm build`。运行时导出只有 `defineConfig`，类型导出 `UniHelperConfig`、`HookOptions`、`PlatformAlias`、`CliPathConfig`、`ManifestOptions`、`HBuilderConfig`（由 `src/config/index.ts` 的 `export * from './types'` 带出）。
+- **发布面**：`exports` 只有 `.`（`./dist/index.mjs`）和 `./package.json`；`bin` 是 `unh` → `dist/cli.mjs`；`files: ["dist"]`；`sideEffects: false`；`prepublishOnly` 先跑 `pnpm build`。运行时导出只有 `defineConfig`，类型导出 `UniHelperConfig`、`HookOptions`、`PlatformAlias`、`CliPathConfig`、`ManifestOptions`、`HBuilderConfig`、`UniAppXConfig`（由 `src/config/index.ts` 的 `export * from './types'` 带出）。
 - **依赖**：全部走 `pnpm-workspace.yaml` 的 catalog，`package.json` 里写 `catalog:`。catalog 的分工：默认 catalog 放主包运行时依赖，`cli` 放构建与 lint 工具，`testing` 放 vitest，`types` 放 `@types/*`，`uni-app` 放 playground 整套 uni-app 依赖（`@dcloudio/*` 必须用同一份快照，`vue`、`vite` 跟着编译器版本走）。新增依赖先看能不能塞进现有 catalog，不要在 `package.json` 里写具体版本。`unh deploy` 和启用 `mpDevTools.open` 的 `unh dev` 按需加载 `@uni-helper/deploy`。
 - **workspace**：`pnpm-workspace.yaml` 的 `packages` 只有 `playground/uni-app` 和 `playground/uni-app-x` 两个示例（后者通过 HBuilder V CLI 运行）；发布包在仓库根目录。
 - **发布**：`bumpp` 升版本打 `v*` tag，`.github/workflows/release.yml` 复用 `sxzz/workflows` 的 release 工作流（`publish: true`，OIDC）。
-- **使用前提**：普通 uni-app 项目只支持 ESM，`assertEsmProject()` 在 CLI 入口做检查，非 ESM 直接 `process.exit(1)`。uni-app x 项目跳过此检查。
+- **使用前提**：项目只支持 ESM，`assertEsmProject()` 在 CLI 入口做检查，非 ESM 直接 `process.exit(1)`。
 
 ## Commands
 
@@ -42,10 +42,10 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu / m
 | 文件 | 职责 |
 | --- | --- |
 | `src/index.ts` | 包的唯一入口，`export * from './config'`。新增对外导出必须经过这里，否则消费者拿不到。 |
-| `src/cli/index.ts` | `bin` 入口（带 shebang）。调用 `src/cli/run.ts` 的 `runCli()`，统一处理异步错误。后者识别项目、检查 ESM、读取配置并用 cac 注册命令，显式等待 `runMatchedCommand()`。 |
-| `src/cli/config.ts` | `loadCliConfig()` 用 unconfig 读 `unh.config` 并返回本次命令的配置，遇到 `autoGenerate` 时输出废弃警告。配置与项目识别结果通过 `CliContext` 传递。 |
+| `src/cli/index.ts` | `bin` 入口（带 shebang）。调用 `src/cli/run.ts` 的 `runCli()`，统一处理异步错误。后者读取配置、解析 uni-app x 项目目录、按 `config.uniappx` 决定项目类型并检查 ESM，用 cac 注册命令后显式等待 `runMatchedCommand()`。 |
+| `src/cli/config.ts` | `loadCliConfig()` 用 unconfig 读 `unh.config` 并返回本次命令的配置，遇到 `autoGenerate` 时输出废弃警告。配置、是否 uni-app x 与项目目录通过 `CliContext` 传递。 |
 | `src/cli/commands/` | `compile.ts` 统一处理 dev / build 的平台、环境变量和钩子。其余文件处理部署、平台清单与中文帮助。prepare 和 info 直接在 `run.ts` 里调用安装钩子和 `runPkg()`。 |
-| `src/logics/` | 不接触 cac 的逻辑层。`project.ts` 使用 jsonu 识别 uni-app x 与目标平台的蒸汽模式。`hbuilder/` 管理 HBuilder V 的路径和参数、项目导入、运行状态和产物检查。 |
+| `src/logics/` | 不接触 cac 的逻辑层。`project.ts` 解析 `uniappx.path` / `uniappx.relativePath`（同时配置时 path 优先，默认当前工作目录）。项目类型完全由 `config.uniappx` 决定，只支持蒸汽模式，不解析 manifest.json 判断项目类型或蒸汽平台。`hbuilder/` 管理 HBuilder V 的路径和参数、项目导入、运行状态和产物检查。 |
 | `src/logics/cli.ts` | `executeUniCommandOnDev` 和 `executeUniCommandOnBuild` 负责普通 uni-app 的子进程。开发时通过回调传出小程序输出目录；子进程在就绪前退出或启动失败时 reject；构建失败或非零退出时抛错。`getRawOptions(argv, platform)` 跳过选项值并删除平台位置参数。 |
 | `src/logics/pregen.ts` | `preGenerateConfigFiles(platform)`：`process.execPath --input-type=module -e '<script>'` 起子进程跑 vite `resolveConfig`，让插件在 `configResolved` 里写盘；env 注入 `UNI_PLATFORM`（`@uni-helper/uni-env` 在模块导入时就读它），`h5:ssr` 按 `h5` 注入，否则 pages.json 会被写成非法的 `#ifdef H5:SSR`。没装 pages / manifest 插件直接 return。装了 manifest 插件时先给 `manifest.json` 写一个 `{}` 占位（uni-app 5.x 在插件工厂阶段就读它），插件没覆盖就删掉；预生成失败只警告。 |
 | `src/logics/deploy.ts` | `resolveDeployPlatforms`、`resolveDeployAction`、`splitDeployTargets`、`resolveDeployConfigFile`、`reportDeployResults`。平台名先过 `resolvePlatformAlias`，再对着 `DEPLOY_PLATFORMS` 校验；动作缺省是 `upload`。 |
@@ -58,10 +58,10 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu / m
 | `src/constants/platform.ts` | `PLATFORM_DESCRIPTIONS` 保存平台中文说明，`Platform` 与普通项目的 `unh platform` 清单均从这里派生。 |
 | `src/constants/deploy.ts` | 根据部署 SDK 的平台与动作类型维护中文标签，派生命令帮助和校验清单。这里只导入类型，避免提前加载 SDK。 |
 | `src/constants/terminal.ts` | `TERMINAL_SKIP_OUTPUTS`（整段丢弃的输出）、`HBUILDER_SKIP_OUTPUTS`（HBuilder V 额外丢弃的编译提示）与 `TERMINAL_DEV_FLAG`（`'ready in'`）。 |
-| `src/config/` | `defineConfig`（原样返回参数）与 `UniHelperConfig` 等对外类型，配置项默认值的注释都写在类型上。`mpDevTools` 只有 `open` 开关且仅普通 uni-app 生效，工具路径与平台凭据复用 `deploy` 字段；`uniappx.hbuilderV.cliPath` 仅 uni-app x 生效。`autoGenerate` 类型还在但标了 `@deprecated`，留着只为兼容。 |
+| `src/config/` | `defineConfig`（原样返回参数）与 `UniHelperConfig` 等对外类型，配置项默认值的注释都写在类型上。`mpDevTools` 只有 `open` 开关且仅普通 uni-app 生效，工具路径与平台凭据复用 `deploy` 字段；`uniappx` 为对象或 `true` 时按 uni-app x 处理，`uniappx.hbuilderV.cliPath`、`uniappx.path`、`uniappx.relativePath` 在其中生效。`autoGenerate` 类型还在但标了 `@deprecated`，留着只为兼容。 |
 | `src/utils/` | `formatTime12Hour`、`logger`（consola，关掉日期）。`findSoftware.ts` 仅用于 Windows，查注册表（PowerShell `-EncodedCommand`）和兼容性助手，输出按 GBK 解码。 |
 
-普通 uni-app 的 `unh dev` / `unh build` 顺序为 ESM 校验 → 读配置 → 解析平台（含别名）→ 加载 env → `composeUniArgs` → `preGenerateConfigFiles` → 前置 hook → 执行 uni 命令 → 后置 hook。uni-app x 先校验 HBuilder V 参数与 CLI 路径，再加载 env，跳过预生成。
+`runCli` 先读配置并解析 uni-app x 项目目录（`uniappx.path` 为绝对路径，`uniappx.relativePath` 相对当前工作目录拼接，同时配置时 path 优先），再校验 ESM；`config.uniappx` 为对象或 `true` 时按 uni-app x 处理，否则为普通 uni-app。普通 uni-app 的 `unh dev` / `unh build` 顺序为解析平台（含别名）→ 加载 env → `composeUniArgs` → `preGenerateConfigFiles` → 前置 hook → 执行 uni 命令 → 后置 hook。uni-app x 先校验 HBuilder V 参数与 CLI 路径，再加载 env，随后同样执行 `preGenerateConfigFiles`、前置 hook 与 HBuilder V 命令。
 
 几个改动时容易踩的点：
 

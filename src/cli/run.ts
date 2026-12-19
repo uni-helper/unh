@@ -1,18 +1,28 @@
+import process from 'node:process'
 import { cac } from 'cac'
 import { DEPLOY_ACTION_HINTS, DEPLOY_PLATFORMS } from '@/constants'
-import { assertEsmProject, getRawOptions, inspectProject, runPkg } from '@/logics'
+import { assertEsmProject, getRawOptions, resolveUniAppXProjectPath, runPkg } from '@/logics'
+import { logger } from '@/utils/log'
 import { version } from '../../package.json'
 import { customHelp, handleCompileCommand, handleDeployCommand, handlePlatformCommand } from './commands'
 import { loadCliConfig } from './config'
 
 export async function runCli(argv: string[]): Promise<void> {
-  const project = inspectProject()
-  const uniAppX = project.type !== 'uni-app'
-  if (!uniAppX)
-    assertEsmProject()
-
   const config = await loadCliConfig()
-  const context = { config, project }
+  const uniAppX = Boolean(config.uniappx)
+  let projectPath: string
+  try {
+    projectPath = resolveUniAppXProjectPath(config.uniappx)
+  }
+  catch (error) {
+    logger.error(error instanceof Error ? error.message : error)
+    process.exitCode = 1
+    return
+  }
+
+  assertEsmProject()
+
+  const context = { config, uniAppX, projectPath }
   const cli = cac('unh')
 
   // cac 把全局 --version 当布尔选项，微信发行的版本号会被误当成位置参数。
@@ -48,7 +58,7 @@ export async function runCli(argv: string[]): Promise<void> {
     .option('--project-path <path>', '构建产物目录，覆盖配置文件中的 projectPath')
     .action((targets, options) => handleDeployCommand(targets, options, context))
 
-  cli.command('platform', '显示可编译平台').action(() => handlePlatformCommand(project))
+  cli.command('platform', '显示可编译平台').action(() => handlePlatformCommand(uniAppX))
   cli.help(customHelp)
 
   // cac 默认不会等待异步 action，显式等待才能把 hook 异常交给入口处理。

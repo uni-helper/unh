@@ -41,7 +41,6 @@ describe('从 cac 入口到子进程', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unh cli '))
     const cliPath = path.join(dir, 'cli')
     fs.writeFileSync(cliPath, '')
-    fs.writeFileSync(path.join(dir, 'manifest.json'), '{"uni-app-x":{"vapor":true}}')
     vi.spyOn(process, 'cwd').mockReturnValue(dir)
     vi.spyOn(console, 'log').mockImplementation(mocks.log)
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
@@ -98,7 +97,19 @@ describe('从 cac 入口到子进程', () => {
 
   describe('普通 uni-app', () => {
     beforeEach(() => {
-      fs.rmSync(path.join(dir, 'manifest.json'))
+      config.uniappx = undefined
+    })
+
+    it.each([undefined, false])('未启用 uniappx 时即使 manifest 含 uni-app-x 也按普通 uni-app 执行（%s）', async (uniappx) => {
+      config.uniappx = uniappx
+      fs.writeFileSync(path.join(dir, 'manifest.json'), '{"uni-app-x":{"vapor":true}}')
+      output = 'ready in 100ms.\n'
+
+      await run('dev')
+
+      expect(mocks.assertEsmProject).toHaveBeenCalledOnce()
+      expect(mocks.spawn).toHaveBeenCalledWith('uni', ['dev', '-p', 'h5'], expect.anything())
+      expect(hooks.onDevAfter).toHaveBeenCalledOnce()
     })
 
     it('dev 先预生成，解析别名并原样透传选项，就绪后只触发一次后置钩子', async () => {
@@ -207,16 +218,21 @@ describe('从 cac 入口到子进程', () => {
   it.each([
     ['dev', 'web', 'h5', 'development', 'onDevAfter'],
     ['build', 'h5:ssr', 'h5:ssr', 'production', 'onBuildAfter'],
-  ] as const)('验证 HBuilder V 的 %s 按规范平台加载环境、跳过预生成并依次执行钩子', async (command, input, platform, mode, after) => {
+  ] as const)('验证 HBuilder V 的 %s 按规范平台加载环境、预生成并依次执行钩子', async (command, input, platform, mode, after) => {
     if (command === 'dev')
       output = 'ready in 123ms.\n'
     config.env = { root: dir, dts: false, intoProcess: false }
     fs.writeFileSync(path.join(dir, `.env.${mode}`), 'VITE_UNH_STAGE=test')
     await run(command, input)
     const expected = expect.objectContaining({ platform, envData: { VITE_UNH_STAGE: 'test' } })
+    expect(mocks.assertEsmProject).toHaveBeenCalledOnce()
     expect(hooks[command]).toHaveBeenCalledWith(expected)
+    expect(mocks.sync).toHaveBeenCalledOnce()
+    expect(mocks.sync).toHaveBeenCalledWith(process.execPath, expect.any(Array), expect.objectContaining({
+      env: expect.objectContaining({ UNI_PLATFORM: 'h5' }),
+    }))
+    expect(mocks.sync).toHaveBeenCalledBefore(hooks[command])
     expect(hooks[command]).toHaveBeenCalledBefore(mocks.spawn)
-    expect(mocks.sync).not.toHaveBeenCalled()
     expect(mocks.spawn).toHaveBeenCalledBefore(hooks[after])
     expect(hooks[after]).toHaveBeenCalledOnce()
     expect(hooks[after]).toHaveBeenCalledWith(expected)
@@ -248,7 +264,7 @@ describe('从 cac 入口到子进程', () => {
     await run('build', 'wx', ...version, '--description', '带 空格')
     expect(mocks.spawn.mock.calls[1][1]).toEqual(['publish', 'mp-weixin', '--project', dir, ...version, '--description', '带 空格'])
     expect(hooks.onBuildAfter).toHaveBeenCalledOnce()
-    expect(mocks.assertEsmProject).not.toHaveBeenCalled()
+    expect(mocks.assertEsmProject).toHaveBeenCalledOnce()
   })
 
   it.each(['--version', '-v'])('根命令 %s 仍显示 unh 版本', async (flag) => {
@@ -289,40 +305,72 @@ describe('从 cac 入口到子进程', () => {
     expect(mocks.spawn).not.toHaveBeenCalled()
   })
 
-  it('未开启蒸汽模式的 VDOM 项目不会进入 uni 或 HBuilder V 编译流程', async () => {
-    fs.writeFileSync(path.join(dir, 'manifest.json'), '{"uni-app-x":{}}')
-    await run('dev')
-    expect(mocks.assertEsmProject).not.toHaveBeenCalled()
-    expect(mocks.spawn).not.toHaveBeenCalled()
-    expect(mocks.loggerError).toHaveBeenCalledWith(expect.stringContaining('VDOM'))
-    expect(process.exitCode).toBe(1)
+  it('uniappx 设为 true 时按 uni-app x 处理并自动探测 HBuilder V', async () => {
+    config.uniappx = true
+    vi.stubEnv('HBUILDERV_HOME', dir)
+    output = 'ready in 123ms.\n'
+
+    await run('dev', 'app-ios')
+
+    expect(mocks.assertEsmProject).toHaveBeenCalledOnce()
+    expect(mocks.spawn).toHaveBeenNthCalledWith(1, path.join(dir, 'cli'), ['project', 'open', '--path', dir], expect.objectContaining({ cwd: dir }))
+    expect(mocks.spawn).toHaveBeenNthCalledWith(2, path.join(dir, 'cli'), ['launch', 'app-ios', '--project', dir], expect.objectContaining({ cwd: dir }))
+    expect(hooks.onDevAfter).toHaveBeenCalledOnce()
   })
 
-  it('根据项目类型展示平台清单', async () => {
+  it('根据 uniappx 配置展示平台清单', async () => {
     const table = vi.spyOn(console, 'table').mockImplementation(() => {})
     await run('platform')
     const platforms = table.mock.calls[0][0]
     expect(platforms.map((p: { 平台: string }) => p.平台)).toEqual(['app-android', 'app-ios', 'app-harmony', 'h5', 'mp-weixin', 'h5:ssr'])
     expect(platforms.at(-1).描述).toContain('仅支持 build')
-    fs.writeFileSync(path.join(dir, 'manifest.json'), '{}')
-    await run('platform')
     expect(mocks.assertEsmProject).toHaveBeenCalledOnce()
+    config.uniappx = undefined
+    await run('platform')
+    expect(mocks.assertEsmProject).toHaveBeenCalledTimes(2)
     expect(table.mock.calls[1][0]).toContainEqual(expect.objectContaining({ 平台: 'mp-alipay' }))
   })
 
-  it('平台清单和执行命令都遵循 jsonu 的条件编译结果', async () => {
-    fs.writeFileSync(path.join(dir, 'manifest.json'), `{
-      // #ifdef MP-WEIXIN
-      "uni-app-x": { "vapor": true },
-      // #endif
-      "name": "demo"
-    }`)
-    const table = vi.spyOn(console, 'table').mockImplementation(() => {})
-    await run('platform')
-    expect(table.mock.calls[0][0]).toEqual([expect.objectContaining({ 平台: 'mp-weixin' })])
-    await run('build', 'web')
-    expect(process.exitCode).toBe(1)
-    expect(mocks.spawn).not.toHaveBeenCalled()
-    expect(mocks.assertEsmProject).not.toHaveBeenCalled()
+  describe('uni-app x 项目目录配置', () => {
+    it('relativePath 相对当前工作目录拼接并用于启动', async () => {
+      const projectDir = path.join(dir, 'src')
+      fs.mkdirSync(projectDir)
+      config.uniappx = { hbuilderV: { cliPath: path.join(dir, 'cli') }, relativePath: 'src' }
+      output = 'ready in 123ms.\n'
+
+      await run('dev', 'app-ios')
+
+      expect(mocks.assertEsmProject).toHaveBeenCalledOnce()
+      expect(mocks.spawn).toHaveBeenNthCalledWith(1, path.join(dir, 'cli'), ['project', 'open', '--path', projectDir], expect.objectContaining({ cwd: projectDir }))
+      expect(mocks.spawn).toHaveBeenNthCalledWith(2, path.join(dir, 'cli'), ['launch', 'app-ios', '--project', projectDir], expect.objectContaining({ cwd: projectDir }))
+      expect(hooks.onDevAfter).toHaveBeenCalledOnce()
+    })
+
+    it('path 直接使用绝对路径', async () => {
+      const projectDir = path.join(dir, 'apps/uni-app-x')
+      fs.mkdirSync(projectDir, { recursive: true })
+      config.uniappx = { hbuilderV: { cliPath: path.join(dir, 'cli') }, path: projectDir }
+
+      await run('build', 'mp-weixin')
+
+      expect(mocks.assertEsmProject).toHaveBeenCalledOnce()
+      expect(mocks.spawn.mock.calls[1][1]).toEqual(['publish', 'mp-weixin', '--project', projectDir])
+      expect(mocks.spawn.mock.calls[1][2]).toEqual(expect.objectContaining({ cwd: projectDir }))
+      expect(hooks.onBuildAfter).toHaveBeenCalledOnce()
+    })
+
+    it('同时配置时 path 优先', async () => {
+      const projectDir = path.join(dir, 'apps/uni-app-x')
+      fs.mkdirSync(projectDir, { recursive: true })
+      config.uniappx = { hbuilderV: { cliPath: path.join(dir, 'cli') }, path: projectDir, relativePath: 'src' }
+
+      await run('build', 'mp-weixin')
+
+      expect(mocks.assertEsmProject).toHaveBeenCalledOnce()
+      expect(mocks.spawn.mock.calls[0][1]).toEqual(['project', 'open', '--path', projectDir])
+      expect(mocks.spawn.mock.calls[1][1]).toEqual(['publish', 'mp-weixin', '--project', projectDir])
+      expect(mocks.spawn.mock.calls[1][2]).toEqual(expect.objectContaining({ cwd: projectDir }))
+      expect(hooks.onBuildAfter).toHaveBeenCalledOnce()
+    })
   })
 })

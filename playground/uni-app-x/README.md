@@ -2,7 +2,7 @@
 
 `playground` 下两个并列的独立示例之一：uni-app x（蒸汽模式）项目，用来体验 `unh` 对 uni-app x 的支持。同级目录 `playground/uni-app/` 是原有的 uni-app 项目，本目录是独立的 uni-app x 项目。
 
-uni-app x 只支持根目录结构，所以这里根目录直接是 `manifest.json`、`pages.json`、`App.uvue`、`main.ts`，`unh` 通过 `@uni-helper/jsonu` 读取根目录 `manifest.json` 的 `uni-app-x` 字段并确认 `vapor: true`，不需要 `unh.config.ts` 里额外开关（当前配置只演示平台别名和 hooks）。`package.json` 也故意没有 `"type": "module"`，用来验证 uni-app x 项目不会被 ESM 校验拦截。
+uni-app x 只支持根目录结构，所以这里根目录直接是 `manifest.json`、`pages.json`、`App.uvue`、`main.ts`，`unh` 通过 `@uni-helper/jsonu` 读取根目录 `manifest.json` 的 `uni-app-x` 字段并确认 `vapor: true`，不需要 `unh.config.ts` 里额外开关（当前配置只演示平台别名和 hooks）。`package.json` 按 CLI 要求设置了 `"type": "module"`。
 
 ## 运行
 

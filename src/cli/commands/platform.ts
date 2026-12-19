@@ -1,27 +1,18 @@
 import type { Platform } from '@/constants'
-import type { ProjectInfo } from '@/logics'
 import { PLATFORM, PLATFORM_DESCRIPTIONS } from '@/constants'
-import { VDOM_HINT } from '@/logics'
-import { logger } from '@/utils/log'
+import { UNI_APP_X_PLATFORMS } from '@/logics'
 
-export function handlePlatformCommand({ type: project, vaporPlatforms }: ProjectInfo) {
-  if (project === 'vdom') {
-    logger.warn(VDOM_HINT)
-    return
-  }
-
-  const platforms: Platform[] = project === 'vapor'
-    ? [...vaporPlatforms]
+export function handlePlatformCommand(uniAppX: boolean) {
+  const platforms: Platform[] = uniAppX
+    ? [...UNI_APP_X_PLATFORMS, 'h5:ssr']
     : [...PLATFORM]
-  if (vaporPlatforms.includes('h5'))
-    platforms.push('h5:ssr')
 
   console.table(platforms.map((platform) => {
     let description: string = PLATFORM_DESCRIPTIONS[platform]
-    if (project === 'vapor' && platform === 'h5') {
+    if (uniAppX && platform === 'h5') {
       description += '（别名 web）'
     }
-    if (project === 'vapor' && platform === 'h5:ssr') {
+    if (uniAppX && platform === 'h5:ssr') {
       description += '（仅支持 build）'
     }
     return { 平台: platform, 描述: description }

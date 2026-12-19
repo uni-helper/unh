@@ -8,7 +8,6 @@ import {
   executeUniCommandOnDev,
   formatCommand,
   getHBuilderFailureMessage,
-  getProjectType,
   loadEnv,
   preGenerateConfigFiles,
   resolveHBuilderCliPath,
@@ -16,14 +15,13 @@ import {
   resolvePlatformAlias,
   runHBuilderBuild,
   runHBuilderDev,
-  VDOM_HINT,
 } from '@/logics'
 import { openMPDevtools } from '@/logics/devtools'
 import { logger } from '@/utils/log'
 
 export async function handleCompileCommand(
   command: BuildPhase,
-  { config, project }: CliContext,
+  { config, uniAppX, projectPath }: CliContext,
   input: string | undefined,
   options: Record<string, any>,
   rawArgs: string[],
@@ -33,14 +31,12 @@ export async function handleCompileCommand(
   let hbuilder: { cliPath: string, projectPath: string, args: string[] } | undefined
 
   // HBuilder V 参数和路径校验失败时，不能加载环境变量或执行用户钩子。
-  if (project.type !== 'uni-app') {
+  if (uniAppX) {
     try {
-      if (getProjectType(project, platform) === 'vdom')
-        throw new Error(VDOM_HINT)
       platform = resolveHBuilderPlatform(command, platform)
-      const projectPath = process.cwd()
       const args = composeHBuilderArgs(command, platform, rawArgs, projectPath)
-      hbuilder = { cliPath: resolveHBuilderCliPath(config.uniappx?.hbuilderV), projectPath, args }
+      const hbuilderV = typeof config.uniappx === 'object' ? config.uniappx.hbuilderV : undefined
+      hbuilder = { cliPath: resolveHBuilderCliPath(hbuilderV), projectPath, args }
     }
     catch (error) {
       logger.error(error instanceof Error ? error.message : error)
@@ -53,8 +49,7 @@ export async function handleCompileCommand(
   const envData = config.env ? loadEnv(platform, mode, config.env) : undefined
   const args = hbuilder?.args ?? composeUniArgs(command, platform, rawArgs)
   console.log(`> ${formatCommand(hbuilder?.cliPath ?? 'uni', args)} \n`)
-  if (!hbuilder)
-    preGenerateConfigFiles(platform)
+  preGenerateConfigFiles(platform)
 
   await config.hooks?.[command]?.({ platform, options, envData })
   const afterKey = command === 'dev' ? 'onDevAfter' : 'onBuildAfter'

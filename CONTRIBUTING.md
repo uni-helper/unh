@@ -108,7 +108,7 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu、m
 
 一次 `unh dev wx` / `unh build wx` 走完下面这些步骤：
 
-1. `src/cli/run.ts` 调用 `inspectProject()` 读取项目根目录的 `manifest.json`。普通 uni-app 项目还会通过 `assertEsmProject()` 检查 ESM 环境。
+1. `src/cli/run.ts` 调用 `inspectProject()` 读取项目根目录的 `manifest.json`，并通过 `assertEsmProject()` 检查 ESM 环境。
 2. `loadCliConfig()` 读取 `unh.config.ts`，遇到 `autoGenerate` 时输出废弃警告。配置与项目识别结果只在本次命令中传递。
 3. `src/cli/commands/compile.ts` 处理默认平台和别名。uni-app x 项目先检查目标平台的蒸汽模式、参数和 HBuilder V CLI 路径。
 4. 开启 `env` 时，`loadEnv()` 按平台和模式读取 `.env*`，根据配置写入 `process.env` 和类型声明文件。
@@ -117,7 +117,7 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu、m
 
 普通 uni-app 项目的 `composeUniArgs()` 返回参数数组，直接交给 `cross-spawn`。`getRawOptions()` 从原始 argv 中移除平台位置参数和选项值边界。`dev` 通过 `pipe` 接管 stdout，`formatUniDevOutput()` 处理终端输出。首次收到 `ready in` 时执行 `onDevAfter`；子进程在就绪前退出时命令失败。`build` 用 `sync` 等待命令结束，命令失败或非零退出时跳过 `onBuildAfter` 并返回非零状态。
 
-uni-app x 项目通过 `@uni-helper/jsonu` 按目标平台读取条件编译配置。蒸汽模式跳过预生成，调用 `src/logics/hbuilder/` 中的运行器。判断成功时同时检查退出码和 CLI 输出，避免导入或发行失败时误触发后置钩子。
+uni-app x 项目通过 `@uni-helper/jsonu` 按目标平台读取条件编译配置，调用 `src/logics/hbuilder/` 中的运行器。判断成功时同时检查退出码和 CLI 输出，避免导入或发行失败时误触发后置钩子。
 
 `unh deploy` 是另一条独立链路：平台和动作先在 `src/logics/deploy.ts` 里校验（`src/constants/deploy.ts` 存了一份可部署平台清单，避免为了校验去加载部署 SDK），通过后才 `await import('@uni-helper/deploy')` 调 SDK，结果由 `reportDeployResults` 汇总，有失败就把 `process.exitCode` 设成 1，不抛异常。
 

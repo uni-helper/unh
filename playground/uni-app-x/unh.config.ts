@@ -1,6 +1,7 @@
 import { defineConfig } from '@uni-helper/unh'
 
 export default defineConfig({
+  uniappx: true,
   platform: {
     default: 'h5',
     alias: {

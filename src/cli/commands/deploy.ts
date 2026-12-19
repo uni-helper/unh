@@ -2,7 +2,6 @@ import type { DeployUserConfig } from '@uni-helper/deploy'
 import type { CliContext } from '../types'
 import process from 'node:process'
 import {
-  inspectProject,
   reportDeployResults,
   resolveDeployAction,
   resolveDeployConfigFile,
@@ -35,7 +34,7 @@ export interface DeployCommandOptions {
 export async function handleDeployCommand(
   targets: string[] | undefined,
   options: DeployCommandOptions,
-  { config, project }: CliContext,
+  { config, uniAppX }: CliContext,
 ): Promise<void> {
   const cwd = options.cwd || process.cwd()
 
@@ -58,8 +57,7 @@ export async function handleDeployCommand(
     const { deploy, loadConfig } = await import('@uni-helper/deploy')
     let configFile = resolveDeployConfigFile(options.config)
     let deployConfig: DeployUserConfig = inlineConfig
-    const deployProject = options.cwd ? inspectProject(cwd) : project
-    if ((!platform || platform.includes('mp-weixin')) && deployProject.type !== 'uni-app') {
+    if ((!platform || platform.includes('mp-weixin')) && uniAppX) {
       // 按 SDK 的规则合并自定义配置和环境变量，避免覆盖微信凭据或给其他平台注入微信产物。
       const resolved = await loadConfig(inlineConfig, cwd, { configFile })
       const weixin = resolved['mp-weixin']
