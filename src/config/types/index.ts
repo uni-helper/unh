@@ -50,13 +50,21 @@ interface PlatformSpecificString {
 export type CliPathConfig = string | PlatformSpecificString
 
 /**
- * HBuilder V 配置
- * uni-app x 项目通过 HBuilder V CLI 运行和发行
+ * uni-app x 使用的编辑器 SDK
+ * - `'hbuilder-v'`：HBuilder V CLI
+ * - `'hbuilder-x'`：HBuilder X CLI
+ */
+export type UniAppXSDK = 'hbuilder-v' | 'hbuilder-x'
+
+/**
+ * HBuilder 编辑器配置
+ * 由 `uniappx.sdk` 决定使用 HBuilder V 还是 HBuilder X
  */
 export interface HBuilderConfig {
   /**
-   * HBuilder V CLI 可执行文件路径
-   * 支持字符串或按 macOS / Windows 分别配置。默认依次尝试 HBUILDERV_HOME、Windows PATH 和默认安装位置。
+   * HBuilder CLI 可执行文件路径
+   * 支持字符串或按 macOS / Windows 分别配置。默认依次尝试环境变量（HBuilder V 为 HBUILDERV_HOME，HBuilder X 为 HX_HOME）、
+   * Windows PATH 和默认安装位置；Linux 下 HBuilder X 需要显式配置。
    * 显式配置的文件不存在时直接报错。
    */
   cliPath?: CliPathConfig
@@ -68,10 +76,18 @@ export interface HBuilderConfig {
  */
 export interface UniAppXConfig {
   /**
-   * HBuilder V 配置
-   * uni-app x 项目通过 HBuilder V CLI 运行和发行
+   * uni-app x 运行和发行使用的编辑器 SDK
+   * @default 'hbuilder-v'
+   */
+  sdk?: UniAppXSDK
+  /**
+   * HBuilder V 配置，`sdk` 为 `'hbuilder-v'` 时生效
    */
   hbuilderV?: HBuilderConfig
+  /**
+   * HBuilder X 配置，`sdk` 为 `'hbuilder-x'` 时生效
+   */
+  hbuilderX?: HBuilderConfig
   /**
    * uni-app x 项目目录的完整路径（绝对路径，目录内包含 manifest.json）
    * 同时配置时优先于 `relativePath`，默认使用当前工作目录
@@ -175,7 +191,7 @@ export interface UniHelperConfig {
   }
   /**
    * 小程序开发者工具配置
-   * 仅普通 uni-app 项目生效，uni-app x 的开发者工具由 HBuilder V 启动
+   * 仅普通 uni-app 项目生效，uni-app x 的开发者工具由所选的 HBuilder SDK 启动
    */
   mpDevTools?: {
     /**

@@ -1,4 +1,5 @@
 import type { BuildPhase, CliContext } from '../types'
+import type { UniAppXSDK } from '@/config/types'
 import type { Platform } from '@/constants'
 import process from 'node:process'
 import {
@@ -13,6 +14,7 @@ import {
   resolveHBuilderCliPath,
   resolveHBuilderPlatform,
   resolvePlatformAlias,
+  resolveUniAppXSDK,
   runHBuilderBuild,
   runHBuilderDev,
 } from '@/logics'
@@ -28,15 +30,17 @@ export async function handleCompileCommand(
 ): Promise<void> {
   const target = input || config.platform?.default || 'h5'
   let platform = resolvePlatformAlias(target, config.platform?.alias) as Platform
-  let hbuilder: { cliPath: string, projectPath: string, args: string[] } | undefined
+  let hbuilder: { sdk: UniAppXSDK, cliPath: string, projectPath: string, args: string[] } | undefined
 
-  // HBuilder V 参数和路径校验失败时，不能加载环境变量或执行用户钩子。
+  // SDK、参数和路径校验失败时，不能加载环境变量或执行用户钩子。
   if (uniAppX) {
     try {
+      const sdk = resolveUniAppXSDK(config.uniappx)
       platform = resolveHBuilderPlatform(command, platform)
-      const args = composeHBuilderArgs(command, platform, rawArgs, projectPath)
-      const hbuilderV = typeof config.uniappx === 'object' ? config.uniappx.hbuilderV : undefined
-      hbuilder = { cliPath: resolveHBuilderCliPath(hbuilderV), projectPath, args }
+      const args = composeHBuilderArgs(command, platform, rawArgs, projectPath, sdk)
+      const uniappx = config.uniappx && typeof config.uniappx === 'object' ? config.uniappx : undefined
+      const hbuilderConfig = sdk === 'hbuilder-x' ? uniappx?.hbuilderX : uniappx?.hbuilderV
+      hbuilder = { sdk, cliPath: resolveHBuilderCliPath(hbuilderConfig, sdk), projectPath, args }
     }
     catch (error) {
       logger.error(error instanceof Error ? error.message : error)
@@ -56,13 +60,13 @@ export async function handleCompileCommand(
   const after = () => config.hooks?.[afterKey]?.({ platform, options, envData })
 
   if (hbuilder) {
-    const { cliPath, projectPath } = hbuilder
-    // 常驻的 HBuilder V 在确认就绪时就要执行后置钩子，不能等到退出。
+    const { sdk, cliPath, projectPath } = hbuilder
+    // 常驻的 HBuilder CLI 在确认就绪时就要执行后置钩子，不能等到退出。
     const result = command === 'dev'
-      ? await runHBuilderDev(cliPath, projectPath, args, after)
-      : await runHBuilderBuild(cliPath, projectPath, args)
+      ? await runHBuilderDev(cliPath, projectPath, args, after, sdk)
+      : await runHBuilderBuild(cliPath, projectPath, args, sdk)
     if (!result.ok) {
-      logger.error(getHBuilderFailureMessage(result))
+      logger.error(getHBuilderFailureMessage(result, sdk))
       process.exitCode = 1
       return
     }

@@ -1,3 +1,4 @@
+import type { UniAppXSDK } from '@/config/types'
 import process from 'node:process'
 import { stripVTControlCharacters } from 'node:util'
 import { getOption } from './args'
@@ -11,6 +12,7 @@ import {
   isUploadSuccess,
   matchesLaunchStatus,
 } from './output'
+import { DEFAULT_UNI_APP_X_SDK, getHBuilderLabel } from './sdk'
 import { spawnHBuilder } from './spawn'
 
 export interface HBuilderRunResult {
@@ -21,7 +23,15 @@ export interface HBuilderRunResult {
   error?: Error
 }
 
-async function openHBuilderProject(cliPath: string, projectPath: string): Promise<HBuilderRunResult> {
+async function openHBuilderProject(cliPath: string, projectPath: string, sdk: UniAppXSDK): Promise<HBuilderRunResult> {
+  if (sdk === 'hbuilder-x') {
+    // HBuilder X 的 CLI 命令依赖 HBuilder X 已启动，重复调用 open 不会影响已运行的实例。
+    await spawnHBuilder(cliPath, ['open'], {
+      cwd: projectPath,
+      quiet: true,
+    })
+  }
+
   const { stdout, stderr, ...result } = await spawnHBuilder(cliPath, ['project', 'open', '--path', projectPath], {
     cwd: projectPath,
     quiet: true,
@@ -54,8 +64,9 @@ export async function runHBuilderDev(
   projectPath: string,
   args: string[],
   onStarted: () => void | Promise<void>,
+  sdk: UniAppXSDK = DEFAULT_UNI_APP_X_SDK,
 ): Promise<HBuilderRunResult> {
-  const open = await openHBuilderProject(cliPath, projectPath)
+  const open = await openHBuilderProject(cliPath, projectPath, sdk)
   if (!open.ok)
     return open
 
@@ -141,8 +152,9 @@ export async function runHBuilderBuild(
   cliPath: string,
   projectPath: string,
   args: string[],
+  sdk: UniAppXSDK = DEFAULT_UNI_APP_X_SDK,
 ): Promise<HBuilderRunResult> {
-  const open = await openHBuilderProject(cliPath, projectPath)
+  const open = await openHBuilderProject(cliPath, projectPath, sdk)
   if (!open.ok)
     return open
 
@@ -173,16 +185,20 @@ export async function runHBuilderBuild(
   }
 }
 
-export function getHBuilderFailureMessage(result: HBuilderRunResult): string {
+export function getHBuilderFailureMessage(
+  result: HBuilderRunResult,
+  sdk: UniAppXSDK = DEFAULT_UNI_APP_X_SDK,
+): string {
+  const label = getHBuilderLabel(sdk)
   const action = result.stage === 'open' ? '导入项目' : '执行命令'
   if (result.error) {
-    return `HBuilder V ${action}失败: ${result.error.message}`
+    return `${label} ${action}失败: ${result.error.message}`
   }
   if (result.signal) {
-    return `HBuilder V ${action}被信号 ${result.signal} 终止`
+    return `${label} ${action}被信号 ${result.signal} 终止`
   }
   if (result.code === 0) {
-    return `HBuilder V ${action}失败，请查看上方输出`
+    return `${label} ${action}失败，请查看上方输出`
   }
-  return `HBuilder V ${action}失败，退出码: ${result.code}`
+  return `${label} ${action}失败，退出码: ${result.code}`
 }

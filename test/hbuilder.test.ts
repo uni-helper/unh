@@ -7,11 +7,14 @@ import { stripVTControlCharacters } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   composeHBuilderArgs,
+  getHBuilderFailureMessage,
   resolveHBuilderCliPath,
   resolveHBuilderPlatform,
+  resolveUniAppXSDK,
   runHBuilderBuild,
   runHBuilderDev,
 } from '../src/logics/hbuilder'
+import { watchBuildOutput } from '../src/logics/hbuilder/artifact'
 
 const state = vi.hoisted(() => ({
   platform: 'mac' as 'mac' | 'windows' | 'linux',
@@ -27,6 +30,9 @@ vi.mock('std-env', () => ({
   },
   get isWindows() {
     return state.platform === 'windows'
+  },
+  get isLinux() {
+    return state.platform === 'linux'
   },
 }))
 
@@ -44,6 +50,26 @@ vi.mock('cross-spawn', () => ({
 }))
 
 const originalHome = process.env.HBUILDERV_HOME
+const originalHxHome = process.env.HX_HOME
+
+describe('resolveUniAppXSDK', () => {
+  it('未配置 sdk 时默认 HBuilder V', () => {
+    expect(resolveUniAppXSDK(undefined)).toBe('hbuilder-v')
+    expect(resolveUniAppXSDK(false)).toBe('hbuilder-v')
+    expect(resolveUniAppXSDK(true)).toBe('hbuilder-v')
+    expect(resolveUniAppXSDK({})).toBe('hbuilder-v')
+  })
+
+  it('支持 hbuilder-v 与 hbuilder-x', () => {
+    expect(resolveUniAppXSDK({ sdk: 'hbuilder-v' })).toBe('hbuilder-v')
+    expect(resolveUniAppXSDK({ sdk: 'hbuilder-x' })).toBe('hbuilder-x')
+  })
+
+  it('不支持的 sdk 报错并列出可选值', () => {
+    expect(() => resolveUniAppXSDK({ sdk: 'other' as any }))
+      .toThrow(/uniappx\.sdk 不支持 "other".*hbuilder-v.*hbuilder-x/)
+  })
+})
 
 describe('resolveHBuilderCliPath', () => {
   beforeEach(() => {
@@ -52,6 +78,7 @@ describe('resolveHBuilderCliPath', () => {
     state.findSoftware.mockReset().mockReturnValue(null)
     state.spawn.mockReset()
     delete process.env.HBUILDERV_HOME
+    delete process.env.HX_HOME
   })
 
   afterEach(() => {
@@ -61,6 +88,12 @@ describe('resolveHBuilderCliPath', () => {
     }
     else {
       process.env.HBUILDERV_HOME = originalHome
+    }
+    if (originalHxHome === undefined) {
+      delete process.env.HX_HOME
+    }
+    else {
+      process.env.HX_HOME = originalHxHome
     }
   })
 
@@ -175,6 +208,93 @@ describe('resolveHBuilderCliPath', () => {
     expect(() => resolveHBuilderCliPath()).toThrow(/Applications\/HBuilderV\.app/)
     expect(() => resolveHBuilderCliPath()).toThrow('uniappx.hbuilderV.cliPath')
     expect(() => resolveHBuilderCliPath()).toThrow('HBUILDERV_HOME')
+  })
+
+  it('hbuilder-x 支持配置字符串并优先于 HX_HOME 与自动探测', () => {
+    process.env.HX_HOME = '/opt/hbuilderx'
+    state.existsSync.mockImplementation(p => p === '/custom/hbuilderx-cli' || p === '/opt/hbuilderx/cli')
+
+    expect(resolveHBuilderCliPath({ cliPath: '/custom/hbuilderx-cli' }, 'hbuilder-x')).toBe('/custom/hbuilderx-cli')
+    expect(state.findSoftware).not.toHaveBeenCalled()
+  })
+
+  it('hbuilder-x 配置对象按当前系统取值，路径不存在时提示对应配置项', () => {
+    const cliPath = { mac: '/Applications/HBuilderX.app/Contents/MacOS/cli', windows: 'C:\\HBuilderX\\cli.exe' }
+    state.existsSync.mockImplementation(p => p === cliPath.mac)
+    expect(resolveHBuilderCliPath({ cliPath }, 'hbuilder-x')).toBe(cliPath.mac)
+
+    state.platform = 'windows'
+    state.existsSync.mockReset().mockImplementation(p => p === cliPath.windows)
+    expect(resolveHBuilderCliPath({ cliPath }, 'hbuilder-x')).toBe(cliPath.windows)
+
+    state.existsSync.mockReturnValue(false)
+    expect(() => resolveHBuilderCliPath({ cliPath }, 'hbuilder-x'))
+      .toThrow('来自配置 uniappx.hbuilderX.cliPath')
+  })
+
+  it('hbuilder-x 环境变量 HX_HOME 在 macOS 和 Windows 上拼接对应可执行文件', () => {
+    process.env.HX_HOME = '/opt/hbuilderx'
+    state.existsSync.mockImplementation(p => p === '/opt/hbuilderx/cli')
+    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe('/opt/hbuilderx/cli')
+
+    state.platform = 'windows'
+    process.env.HX_HOME = 'C:\\HBuilderX'
+    state.existsSync.mockReset().mockImplementation(p => p === 'C:\\HBuilderX\\cli.exe')
+    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe('C:\\HBuilderX\\cli.exe')
+
+    state.existsSync.mockReturnValue(false)
+    expect(() => resolveHBuilderCliPath(undefined, 'hbuilder-x')).toThrow('HX_HOME=C:\\HBuilderX')
+  })
+
+  it('hbuilder-x 在 macOS 自动探测正式版、Alpha 版和用户 Applications 目录', () => {
+    const formal = '/Applications/HBuilderX.app/Contents/MacOS/cli'
+    state.existsSync.mockImplementation(p => p === formal)
+    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe(formal)
+
+    const alpha = '/Applications/HBuilderX-Alpha.app/Contents/MacOS/cli'
+    state.existsSync.mockReset().mockImplementation(p => p === alpha)
+    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe(alpha)
+
+    const user = nodePath.posix.join(os.homedir(), 'Applications/HBuilderX.app/Contents/MacOS/cli')
+    state.existsSync.mockReset().mockImplementation(p => p === user)
+    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe(user)
+  })
+
+  it('hbuilder-x 在 Windows 通过注册表查找安装目录并拼接 cli.exe', () => {
+    state.platform = 'windows'
+    state.findSoftware.mockImplementation((name: string) =>
+      name === 'HBuilderX' ? 'C:\\Program Files\\HBuilderX' : null,
+    )
+    state.existsSync.mockImplementation(p => p === 'C:\\Program Files\\HBuilderX\\cli.exe')
+
+    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe('C:\\Program Files\\HBuilderX\\cli.exe')
+  })
+
+  it('hbuilder-x 在 Windows PATH 中只接受带有 HBuilderX 主程序的 cli.exe', () => {
+    state.platform = 'windows'
+    vi.stubEnv('PATH', '.\\HBuilderX;C:\\other;"D:\\HBuilder X"')
+    state.existsSync.mockImplementation((p: string) =>
+      p === 'C:\\other\\cli.exe' || p === 'D:\\HBuilder X\\cli.exe' || p === 'D:\\HBuilder X\\HBuilderX.exe',
+    )
+    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe('D:\\HBuilder X\\cli.exe')
+    expect(state.findSoftware).not.toHaveBeenCalled()
+  })
+
+  it('hbuilder-x 在 Linux 上允许字符串 cliPath 与 HX_HOME，缺失时给出配置提示', () => {
+    state.platform = 'linux'
+    state.existsSync.mockImplementation(p => p === '/opt/hbuilderx/cli')
+    expect(resolveHBuilderCliPath({ cliPath: '/opt/hbuilderx/cli' }, 'hbuilder-x')).toBe('/opt/hbuilderx/cli')
+
+    process.env.HX_HOME = '/opt/hbuilderx'
+    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe('/opt/hbuilderx/cli')
+
+    delete process.env.HX_HOME
+    state.existsSync.mockReturnValue(false)
+    expect(() => resolveHBuilderCliPath(undefined, 'hbuilder-x')).toThrow(/未找到 HBuilder X CLI/)
+    expect(() => resolveHBuilderCliPath(undefined, 'hbuilder-x')).toThrow('uniappx.hbuilderX.cliPath')
+    expect(() => resolveHBuilderCliPath(undefined, 'hbuilder-x')).toThrow('HX_HOME')
+    expect(() => resolveHBuilderCliPath({ cliPath: { mac: '/mac', windows: 'C:\\cli.exe' } }, 'hbuilder-x'))
+      .toThrow(/Linux.*字符串/)
   })
 })
 
@@ -305,6 +425,32 @@ describe('composeHBuilderArgs', () => {
   it('拒绝缺少值的模式和 Web 端仅编译模式', () => {
     expect(() => composeHBuilderArgs('dev', 'h5', ['--mode', '--browser', 'Edge'], project)).toThrow('缺少模式名')
     expect(() => composeHBuilderArgs('dev', 'h5', ['--compile=true'], project)).toThrow('不支持')
+  })
+
+  it('hbuilder-x 的 dev 保持 launch web，且不自动注入 --browser', () => {
+    state.existsSync.mockReturnValue(true)
+    expect(composeHBuilderArgs('dev', 'h5', [], project, 'hbuilder-x'))
+      .toEqual(['launch', 'web', '--project', project])
+    expect(composeHBuilderArgs('dev', 'h5', ['--browser', 'Built'], project, 'hbuilder-x'))
+      .toEqual(['launch', 'web', '--project', project, '--browser', 'Built'])
+    expect(composeHBuilderArgs('dev', 'mp-weixin', [], project, 'hbuilder-x'))
+      .toEqual(['launch', 'mp-weixin', '--project', project])
+  })
+
+  it('hbuilder-x 的 Web 发行使用 publish web 并支持 SSR', () => {
+    expect(composeHBuilderArgs('build', 'h5', ['--sourceMap'], project, 'hbuilder-x'))
+      .toEqual(['publish', 'web', '--project', project, '--sourceMap'])
+    expect(composeHBuilderArgs('build', 'h5:ssr', [], project, 'hbuilder-x'))
+      .toEqual(['publish', 'web', '--project', project, '--ssr', 'true'])
+  })
+
+  it('hbuilder-x 的其他平台参数与 HBuilder V 一致', () => {
+    expect(composeHBuilderArgs('build', 'mp-weixin', [], project, 'hbuilder-x'))
+      .toEqual(['publish', 'mp-weixin', '--project', project])
+    expect(composeHBuilderArgs('build', 'app-android', [], project, 'hbuilder-x'))
+      .toEqual(['publish', 'app-android', '--type', 'appResource', '--project', project])
+    expect(composeHBuilderArgs('build', 'app-harmony', [], project, 'hbuilder-x'))
+      .toEqual(['publish', 'app-harmony', '--type', 'appResource', '--project', project])
   })
 })
 
@@ -783,5 +929,76 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
 
     children[1]!.emit('close', 0, null)
     await expect(promise).resolves.toMatchObject({ ok: true })
+  })
+
+  it('hbuilder-x build 先执行 open 与 project open 再发行，成功返回 ok', async () => {
+    const promise = runHBuilderBuild('/cli', '/project', ['publish', 'web', '--project', '/project'], 'hbuilder-x')
+    await tick()
+    expect(state.spawn).toHaveBeenNthCalledWith(1, '/cli', ['open'], expect.objectContaining({ cwd: '/project', stdio: 'pipe' }))
+    children[0]!.emit('close', 0, null)
+    await tick()
+    expect(state.spawn).toHaveBeenNthCalledWith(2, '/cli', ['project', 'open', '--path', '/project'], expect.objectContaining({ cwd: '/project', stdio: 'pipe' }))
+    children[1]!.emit('close', 0, null)
+    await tick()
+    expect(state.spawn).toHaveBeenNthCalledWith(3, '/cli', ['publish', 'web', '--project', '/project'], expect.objectContaining({ cwd: '/project', stdio: 'pipe' }))
+
+    children[2]!.stdout.emit('data', Buffer.from('项目 demo 编译成功。\n'))
+    children[2]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: true, stage: 'command', code: 0, signal: null })
+  })
+
+  it('hbuilder-x 的 open 失败不阻止后续导入和命令', async () => {
+    const promise = runHBuilderBuild('/cli', '/project', ['publish', 'web'], 'hbuilder-x')
+    await tick()
+    children[0]!.emit('close', 1, null)
+    await tick()
+    expect(state.spawn).toHaveBeenNthCalledWith(2, '/cli', ['project', 'open', '--path', '/project'], expect.anything())
+    children[1]!.emit('close', 0, null)
+    await tick()
+    children[2]!.stdout.emit('data', Buffer.from('发行成功\n'))
+    children[2]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: true })
+  })
+
+  it('hbuilder-x dev 打开项目后触发 onStarted 且只触发一次', async () => {
+    const onStarted = vi.fn()
+    const promise = runHBuilderDev('/cli', '/project', ['launch', 'web', '--project', '/project'], onStarted, 'hbuilder-x')
+    await tick()
+    expect(state.spawn).toHaveBeenNthCalledWith(1, '/cli', ['open'], expect.objectContaining({ cwd: '/project', stdio: 'pipe' }))
+    children[0]!.emit('close', 0, null)
+    await tick()
+    expect(state.spawn).toHaveBeenNthCalledWith(2, '/cli', ['project', 'open', '--path', '/project'], expect.objectContaining({ cwd: '/project', stdio: 'pipe' }))
+    children[1]!.emit('close', 0, null)
+    await tick()
+    expect(state.spawn).toHaveBeenNthCalledWith(3, '/cli', ['launch', 'web', '--project', '/project'], expect.objectContaining({ cwd: '/project', stdio: 'pipe' }))
+
+    children[2]!.stdout.emit('data', Buffer.from('ready in 100ms\n'))
+    await tick()
+    expect(onStarted).toHaveBeenCalledOnce()
+    children[2]!.stdout.emit('data', Buffer.from('ready in again\n'))
+    await tick()
+    expect(onStarted).toHaveBeenCalledOnce()
+    children[2]!.emit('close', 0, null)
+    await expect(promise).resolves.toMatchObject({ ok: true })
+  })
+
+  it('失败信息按 SDK 输出名称', () => {
+    const result = { ok: false, stage: 'command' as const, code: 1, signal: null }
+    expect(getHBuilderFailureMessage(result)).toBe('HBuilder V 执行命令失败，退出码: 1')
+    expect(getHBuilderFailureMessage(result, 'hbuilder-x')).toBe('HBuilder X 执行命令失败，退出码: 1')
+  })
+
+  it('web 平台名与 h5 使用同一组产物入口判断更新', () => {
+    const file = nodePath.join('/project', 'unpackage/dist/build/web/index.html')
+    state.statSync.mockImplementation((p: string) =>
+      p === file ? { isFile: () => true, size: 1, mtimeMs: 1 } : undefined,
+    )
+    const changed = watchBuildOutput('/project', 'web')
+    expect(changed()).toBe(false)
+
+    state.statSync.mockImplementation((p: string) =>
+      p === file ? { isFile: () => true, size: 1, mtimeMs: 2 } : undefined,
+    )
+    expect(changed()).toBe(true)
   })
 })

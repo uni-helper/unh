@@ -5,7 +5,7 @@ export const TERMINAL_SKIP_OUTPUTS = [
   '请注意运行模式下，因日志输出、sourcemap 以及未压缩源码等原因，性能和包体积，均不及发行模式。',
 ] as const
 
-/** HBuilder V（uni-app x）运行时的编译提示，和 uni-app 一样不展示 */
+/** HBuilder CLI（uni-app x）运行时的编译提示，和 uni-app 一样不展示 */
 export const HBUILDER_SKIP_OUTPUTS = [
   ...TERMINAL_SKIP_OUTPUTS,
   'HBuilder Version:',

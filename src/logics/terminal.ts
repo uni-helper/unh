@@ -47,7 +47,7 @@ const HBUILDER_VITE_SERVER_PATTERN = /^\s*vite (v\S+) dev server running at:$/
 const HBUILDER_VITE_URL_PATTERN = /^\s*[-*]\s+(Local|Network):\s+(\S+)$/
 
 /**
- * HBuilder V 的 dev 输出处理：去掉每行的时间前缀、过滤编译提示，
+ * HBuilder CLI（HBuilder V / HBuilder X）的 dev 输出处理：去掉每行的时间前缀、过滤编译提示，
  * 把 vite 启动信息与 ready in 重写成和 uni-app 一致的样式
  */
 export function createHBuilderDevOutputProcessor(onLine?: (line: string) => void) {

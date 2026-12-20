@@ -4,7 +4,7 @@ import path from 'node:path'
 /** 部分 CLI 版本只打印输出目录。用入口文件的变化区分本次构建与残留产物。 */
 export function watchBuildOutput(projectPath: string, platform: string): () => boolean {
   const root = path.join(projectPath, 'unpackage', 'dist', 'build')
-  const entries = platform === 'h5'
+  const entries = platform === 'h5' || platform === 'web'
     ? ['web/index.html', 'h5/index.html', 'web/server/entry-server.js']
     : platform === 'mp-weixin'
       ? ['mp-weixin/app.json']

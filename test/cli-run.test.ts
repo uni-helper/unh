@@ -24,7 +24,7 @@ vi.mock('local-pkg', () => ({
   getPackageInfoSync: () => undefined,
   isPackageExists: (name: string) => name === '@uni-helper/vite-plugin-uni-pages',
 }))
-vi.mock('std-env', () => ({ isWindows: false, isMacOS: true }))
+vi.mock('std-env', () => ({ isWindows: false, isMacOS: true, isLinux: false }))
 vi.mock('unconfig', () => ({ loadConfig: mocks.loadConfig }))
 vi.mock('../src/logics/esm', () => ({ assertEsmProject: mocks.assertEsmProject }))
 vi.mock('../src/utils/log', () => ({ logger: { error: mocks.loggerError, warn: vi.fn() } }))
@@ -54,7 +54,7 @@ describe('从 cac 入口到子进程', () => {
     mocks.spawn.mockImplementation((_, args: string[]) => {
       const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() })
       queueMicrotask(() => {
-        if (args[0] !== 'project')
+        if (!['open', 'project'].includes(args[0]))
           child.stdout.emit('data', Buffer.from(output))
         child.emit('close', 0, null)
       })
@@ -371,6 +371,47 @@ describe('从 cac 入口到子进程', () => {
       expect(mocks.spawn.mock.calls[1][1]).toEqual(['publish', 'mp-weixin', '--project', projectDir])
       expect(mocks.spawn.mock.calls[1][2]).toEqual(expect.objectContaining({ cwd: projectDir }))
       expect(hooks.onBuildAfter).toHaveBeenCalledOnce()
+    })
+  })
+
+  describe('uni-app x SDK 选择', () => {
+    it('sdk 为 hbuilder-x 时先 open 再导入项目并通过 HBuilder X 配置调用 CLI', async () => {
+      const cliPath = path.join(dir, 'cli')
+      config.uniappx = { sdk: 'hbuilder-x', hbuilderX: { cliPath } }
+      output = 'ready in 123ms.\n'
+
+      await run('dev')
+
+      expect(mocks.assertEsmProject).toHaveBeenCalledOnce()
+      expect(mocks.spawn).toHaveBeenCalledTimes(3)
+      expect(mocks.spawn).toHaveBeenNthCalledWith(1, cliPath, ['open'], expect.objectContaining({ cwd: dir }))
+      expect(mocks.spawn).toHaveBeenNthCalledWith(2, cliPath, ['project', 'open', '--path', dir], expect.objectContaining({ cwd: dir }))
+      expect(mocks.spawn).toHaveBeenNthCalledWith(3, cliPath, ['launch', 'web', '--project', dir], expect.objectContaining({ cwd: dir }))
+      expect(hooks.dev).toHaveBeenCalledBefore(mocks.spawn)
+      expect(hooks.onDevAfter).toHaveBeenCalledOnce()
+    })
+
+    it('sdk 为 hbuilder-x 时 Web 发行使用 publish web', async () => {
+      const cliPath = path.join(dir, 'cli')
+      config.uniappx = { sdk: 'hbuilder-x', hbuilderX: { cliPath } }
+
+      await run('build')
+
+      expect(mocks.spawn).toHaveBeenCalledTimes(3)
+      expect(mocks.spawn).toHaveBeenNthCalledWith(3, cliPath, ['publish', 'web', '--project', dir], expect.objectContaining({ cwd: dir }))
+      expect(hooks.onBuildAfter).toHaveBeenCalledOnce()
+    })
+
+    it('不支持的 sdk 在加载环境和执行钩子前中止', async () => {
+      config.uniappx = { sdk: 'other' as any, hbuilderX: { cliPath: path.join(dir, 'cli') } }
+      config.env = true
+
+      await run('build', 'h5', '--mode', 'local')
+
+      expect(mocks.loggerError).toHaveBeenCalledWith(expect.stringContaining('uniappx.sdk 不支持'))
+      expect(hooks.build).not.toHaveBeenCalled()
+      expect(mocks.spawn).not.toHaveBeenCalled()
+      expect(process.exitCode).toBe(1)
     })
   })
 })

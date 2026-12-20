@@ -30,7 +30,7 @@
 ├── test/                       # vitest 用例
 ├── playground/                 # 集成示例（workspace 成员，不发布）
 │   ├── uni-app/                # uni-app 示例
-│   └── uni-app-x/              # uni-app x 示例（通过 HBuilder V CLI 运行和发行）
+│   └── uni-app-x/              # uni-app x 示例（默认通过 HBuilder V CLI 运行和发行，可切换 HBuilder X）
 ├── tsdown.config.ts            # 构建配置
 ├── vitest.config.ts            # 把 @ 别名指向 src
 ├── pnpm-workspace.yaml         # workspace 与 catalog
@@ -47,7 +47,7 @@ pnpm dev            # tsdown --watch src，改完自动重建 dist
 pnpm build          # 产出 dist/index.mjs、dist/cli.mjs 和对应的 .d.mts
 ```
 
-`playground/` 下有两个并列的独立示例：`playground/uni-app/` 是真实的 uni-app 项目，`playground/uni-app-x/` 是 uni-app x（蒸汽模式）项目（`unh dev/build` 会通过 HBuilder V CLI 执行，需要本机装有 HBuilder V 5.36+）。两者都通过 `workspace:*` 引用本包并读 `dist/`，所以改完 `src/` 要先跑 `pnpm dev` 或 `pnpm build` 才能看到效果。
+`playground/` 下有两个并列的独立示例：`playground/uni-app/` 是真实的 uni-app 项目，`playground/uni-app-x/` 是 uni-app x（蒸汽模式）项目（`unh dev/build` 默认通过 HBuilder V CLI 执行，需要本机装有 HBuilder V 5.36+；在 `unh.config.ts` 中设置 `uniappx.sdk: 'hbuilder-x'` 会改用 HBuilder X 5.0+ 的 CLI）。两者都通过 `workspace:*` 引用本包并读 `dist/`，所以改完 `src/` 要先跑 `pnpm dev` 或 `pnpm build` 才能看到效果。
 
 ```bash
 pnpm -C playground/uni-app run dev         # unh dev，uni-app 示例的默认平台是 mp-weixin
@@ -55,8 +55,8 @@ pnpm -C playground/uni-app run dev:mode    # unh dev --mode dev
 pnpm -C playground/uni-app run build       # unh build
 pnpm -C playground/uni-app run build:mode  # unh build --mode uat
 pnpm -C playground/uni-app run type-check  # vue-tsc --noEmit
-pnpm -C playground/uni-app-x run dev       # uni-app x 示例：unh dev，默认 h5，实际执行 HBuilder V cli launch web
-pnpm -C playground/uni-app-x run build     # uni-app x 示例：unh build，实际执行 cli publish h5（需登录 HBuilder V）
+pnpm -C playground/uni-app-x run dev       # uni-app x 示例：unh dev，默认 h5，默认执行 HBuilder V cli launch web
+pnpm -C playground/uni-app-x run build     # uni-app x 示例：unh build，默认执行 HBuilder V cli publish h5（需登录 HBuilder V）
 ```
 
 `playground/uni-app/unh.config.ts` 打开了 hooks 和 env，验证这几块功能时改它；`mpDevTools.open` 依赖部署 SDK 与 `deploy` 字段配置，验证时再临时打开。`playground/uni-app-x/unh.config.ts` 演示平台别名和 hooks。
@@ -99,29 +99,29 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu、m
 - `test/parser.test.ts` 覆盖平台别名、SSR 参数组装和日志脱敏。
 - `test/env.test.ts` 使用临时目录验证环境变量合并、展开和类型声明，覆盖非法标识符键名。
 - `test/devtools.test.ts` mock `@uni-helper/deploy`，覆盖自动打开开发者工具的开关、平台校验与配置合并；`test/findSoftware.test.ts` 覆盖 Windows 安装路径探测。
-- `test/project.test.ts` 使用真实的 `@uni-helper/jsonu` 验证项目识别和条件编译。
-- `test/cli-run.test.ts` 从 cac 入口验证参数透传、子进程失败处理、命令回显、平台清单与钩子时机。外部子进程使用 mock。
-- `test/hbuilder.test.ts` 覆盖 CLI 探测、命令组装、退出码为 0 的错误、运行状态查询、产物检查与异常处理。
-- `test/terminal.test.ts`：HBuilder V 的 dev 输出处理器，覆盖时间前缀去除、编译提示过滤、`ready in` 样式与跨 chunk 拼接。
+- `test/project.test.ts` 使用临时目录验证 uni-app x 项目目录（`path` / `relativePath`）解析。
+- `test/cli-run.test.ts` 从 cac 入口验证参数透传、子进程失败处理、命令回显、平台清单、SDK 选择与钩子时机。外部子进程使用 mock。
+- `test/hbuilder.test.ts` 覆盖 SDK 解析、两种 CLI 的路径探测与命令组装、退出码为 0 的错误、运行状态查询、产物检查与异常处理。
+- `test/terminal.test.ts`：HBuilder CLI 的 dev 输出处理器，覆盖时间前缀去除、编译提示过滤、`ready in` 样式与跨 chunk 拼接。
 
 ## 代码架构
 
 一次 `unh dev wx` / `unh build wx` 走完下面这些步骤：
 
-1. `src/cli/run.ts` 调用 `inspectProject()` 读取项目根目录的 `manifest.json`，并通过 `assertEsmProject()` 检查 ESM 环境。
-2. `loadCliConfig()` 读取 `unh.config.ts`，遇到 `autoGenerate` 时输出废弃警告。配置与项目识别结果只在本次命令中传递。
-3. `src/cli/commands/compile.ts` 处理默认平台和别名。uni-app x 项目先检查目标平台的蒸汽模式、参数和 HBuilder V CLI 路径。
+1. `src/cli/run.ts` 读取配置并解析 `uniappx.path` / `uniappx.relativePath`，再通过 `assertEsmProject()` 检查 ESM 环境。
+2. `loadCliConfig()` 读取 `unh.config.ts`，遇到 `autoGenerate` 时输出废弃警告。配置与项目目录只在本次命令中传递。
+3. `src/cli/commands/compile.ts` 处理默认平台和别名。uni-app x 项目先解析 `uniappx.sdk`，校验目标平台、CLI 参数和对应 SDK 的 CLI 路径。
 4. 开启 `env` 时，`loadEnv()` 按平台和模式读取 `.env*`，根据配置写入 `process.env` 和类型声明文件。
 5. 命令回显对敏感值脱敏。普通 uni-app 项目通过 `preGenerateConfigFiles()` 触发 vite 插件写入真实配置。
 6. 执行前置 hook、启动子进程，再按各自的就绪或完成条件执行后置 hook。
 
 普通 uni-app 项目的 `composeUniArgs()` 返回参数数组，直接交给 `cross-spawn`。`getRawOptions()` 从原始 argv 中移除平台位置参数和选项值边界。`dev` 通过 `pipe` 接管 stdout，`formatUniDevOutput()` 处理终端输出。首次收到 `ready in` 时执行 `onDevAfter`；子进程在就绪前退出时命令失败。`build` 用 `sync` 等待命令结束，命令失败或非零退出时跳过 `onBuildAfter` 并返回非零状态。
 
-uni-app x 项目通过 `@uni-helper/jsonu` 按目标平台读取条件编译配置，调用 `src/logics/hbuilder/` 中的运行器。判断成功时同时检查退出码和 CLI 输出，避免导入或发行失败时误触发后置钩子。
+uni-app x 项目由 `src/logics/hbuilder/` 按 `uniappx.sdk` 调用 HBuilder V 或 HBuilder X CLI，处理项目导入、运行状态和产物检查。判断成功时同时检查退出码和 CLI 输出，避免导入或发行失败时误触发后置钩子。HBuilder X 在导入项目前会先执行 `cli open`，Web 发行使用 `publish web`；HBuilder V 的 Web 发行使用 `publish h5`。
 
 `unh deploy` 是另一条独立链路：平台和动作先在 `src/logics/deploy.ts` 里校验（`src/constants/deploy.ts` 存了一份可部署平台清单，避免为了校验去加载部署 SDK），通过后才 `await import('@uni-helper/deploy')` 调 SDK，结果由 `reportDeployResults` 汇总，有失败就把 `process.exitCode` 设成 1，不抛异常。
 
-`src/logics/devtools.ts` 接收本次命令的平台、输出目录和 `mpDevTools` 配置，通过动态 import 的 `@uni-helper/deploy` 的 `open()` 打开开发者工具：先 `loadConfig` 读取 `deploy` 字段与环境变量，再把本次 dev 输出目录写进对应平台的 `projectPath`。`src/utils/findSoftware.ts` 仅用于在 Windows 上探测 HBuilder V 的安装目录。
+`src/logics/devtools.ts` 接收本次命令的平台、输出目录和 `mpDevTools` 配置，通过动态 import 的 `@uni-helper/deploy` 的 `open()` 打开开发者工具：先 `loadConfig` 读取 `deploy` 字段与环境变量，再把本次 dev 输出目录写进对应平台的 `projectPath`。`src/utils/findSoftware.ts` 仅用于在 Windows 上探测 HBuilder V / HBuilder X 的安装目录。
 
 ## 提交规范
 
