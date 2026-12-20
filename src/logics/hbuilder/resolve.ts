@@ -1,8 +1,8 @@
 import type { HBuilderConfig, UniAppXSDK } from '@/config/types'
 import fs from 'node:fs'
 import os from 'node:os'
-import nodePath from 'node:path'
 import process from 'node:process'
+import path from 'pathe'
 import { isLinux, isMacOS, isWindows } from 'std-env'
 import { findSoftwareInstallLocation } from '@/utils/findSoftware'
 import { DEFAULT_UNI_APP_X_SDK } from './sdk'
@@ -57,9 +57,9 @@ const CLI_SPECS: Record<UniAppXSDK, HBuilderCliSpec> = {
 }
 
 function getMacCliCandidates(spec: HBuilderCliSpec): string[] {
-  const appDirs = ['/Applications', nodePath.posix.join(os.homedir(), 'Applications')]
+  const appDirs = ['/Applications', path.join(os.homedir(), 'Applications')]
   return appDirs.flatMap(dir =>
-    spec.macAppNames.map(appName => nodePath.posix.join(dir, `${appName}.app`, ...spec.macCliSuffix)),
+    spec.macAppNames.map(appName => path.join(dir, `${appName}.app`, ...spec.macCliSuffix)),
   )
 }
 
@@ -67,18 +67,18 @@ function getMacCliCandidates(spec: HBuilderCliSpec): string[] {
 function findWindowsCliOnPath(spec: HBuilderCliSpec): string | undefined {
   for (const entry of (process.env.PATH ?? '').split(';')) {
     const dir = entry.trim().replace(/^"|"$/g, '')
-    if (!nodePath.win32.isAbsolute(dir)) {
+    if (!path.isAbsolute(dir)) {
       continue
     }
-    if (spec.windowsPathRequiresBin && nodePath.win32.basename(dir).toLowerCase() !== 'bin') {
+    if (spec.windowsPathRequiresBin && path.basename(dir).toLowerCase() !== 'bin') {
       continue
     }
-    const cli = nodePath.win32.join(dir, spec.windowsCliName)
+    const cli = path.join(dir, spec.windowsCliName)
     if (!fs.existsSync(cli)) {
       continue
     }
-    const installDir = spec.windowsPathRequiresBin ? nodePath.win32.join(dir, '..') : dir
-    if (spec.windowsMainExes.some(name => fs.existsSync(nodePath.win32.join(installDir, name)))) {
+    const installDir = spec.windowsPathRequiresBin ? path.join(dir, '..') : dir
+    if (spec.windowsMainExes.some(name => fs.existsSync(path.join(installDir, name)))) {
       return cli
     }
   }
@@ -90,7 +90,7 @@ function getWindowsCliCandidates(spec: HBuilderCliSpec): string[] {
     .filter((installPath): installPath is string => Boolean(installPath))
 
   return [...new Set(installPaths)].map(installPath =>
-    nodePath.win32.join(installPath, ...spec.windowsInstallCli),
+    path.join(installPath, ...spec.windowsInstallCli),
   )
 }
 
@@ -129,9 +129,7 @@ export function resolveHBuilderCliPath(
 
   const home = process.env[spec.envHome]
   if (home) {
-    const envPath = isWindows
-      ? nodePath.win32.join(home, spec.windowsCliName)
-      : nodePath.posix.join(home, 'cli')
+    const envPath = path.join(home, isWindows ? spec.windowsCliName : 'cli')
     if (fs.existsSync(envPath)) {
       return envPath
     }

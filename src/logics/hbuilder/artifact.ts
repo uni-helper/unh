@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import path from 'node:path'
+import path from 'pathe'
 
 /** 部分 CLI 版本只打印输出目录。用入口文件的变化区分本次构建与残留产物。 */
 export function watchBuildOutput(projectPath: string, platform: string): () => boolean {

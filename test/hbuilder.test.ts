@@ -2,8 +2,8 @@ import type { MockInstance } from 'vitest'
 import { Buffer } from 'node:buffer'
 import { EventEmitter } from 'node:events'
 import os from 'node:os'
-import nodePath from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
+import path from 'pathe'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   composeHBuilderArgs,
@@ -156,9 +156,9 @@ describe('resolveHBuilderCliPath', () => {
   it('环境变量 HBUILDERV_HOME 在 Windows 上拼接 cli.cmd', () => {
     state.platform = 'windows'
     process.env.HBUILDERV_HOME = 'C:\\HBuilderV\\bin'
-    state.existsSync.mockImplementation(p => p === 'C:\\HBuilderV\\bin\\cli.cmd')
+    state.existsSync.mockImplementation(p => p === 'C:/HBuilderV/bin/cli.cmd')
 
-    expect(resolveHBuilderCliPath()).toBe('C:\\HBuilderV\\bin\\cli.cmd')
+    expect(resolveHBuilderCliPath()).toBe('C:/HBuilderV/bin/cli.cmd')
   })
 
   it('macOS 自动探测正式版安装位置', () => {
@@ -176,15 +176,15 @@ describe('resolveHBuilderCliPath', () => {
   })
 
   it('macOS 自动探测用户 Applications 目录', () => {
-    const expected = nodePath.posix.join(os.homedir(), 'Applications/HBuilderV.app/Contents/Resources/app/bin/cli')
+    const expected = path.join(os.homedir(), 'Applications/HBuilderV.app/Contents/Resources/app/bin/cli')
     state.existsSync.mockImplementation(p => p === expected)
 
     expect(resolveHBuilderCliPath()).toBe(expected)
   })
 
-  it('在 Windows 上通过注册表查找结果拼接 bin\\cli.cmd', () => {
+  it('在 Windows 上通过注册表查找结果拼接 bin/cli.cmd', () => {
     state.platform = 'windows'
-    const expected = 'C:\\Program Files\\HBuilder V\\bin\\cli.cmd'
+    const expected = 'C:/Program Files/HBuilder V/bin/cli.cmd'
     state.findSoftware.mockImplementation((name: string) =>
       name === 'HBuilder V' ? 'C:\\Program Files\\HBuilder V' : null,
     )
@@ -197,8 +197,8 @@ describe('resolveHBuilderCliPath', () => {
   it('windows 跳过同名脚本和相对路径，只选带有 HBuilder V 主程序的 bin 目录', () => {
     state.platform = 'windows'
     vi.stubEnv('PATH', '.\\bin;C:\\other\\bin;"D:\\HBuilder V\\bin"')
-    state.existsSync.mockImplementation((p: string) => p.endsWith('cli.cmd') || p === 'D:\\HBuilder V\\HBuilderV.exe')
-    expect(resolveHBuilderCliPath()).toBe('D:\\HBuilder V\\bin\\cli.cmd')
+    state.existsSync.mockImplementation((p: string) => p.endsWith('cli.cmd') || p === 'D:/HBuilder V/HBuilderV.exe')
+    expect(resolveHBuilderCliPath()).toBe('D:/HBuilder V/bin/cli.cmd')
     expect(state.findSoftware).not.toHaveBeenCalled()
     expect(state.spawn).not.toHaveBeenCalled()
   })
@@ -239,8 +239,8 @@ describe('resolveHBuilderCliPath', () => {
 
     state.platform = 'windows'
     process.env.HX_HOME = 'C:\\HBuilderX'
-    state.existsSync.mockReset().mockImplementation(p => p === 'C:\\HBuilderX\\cli.exe')
-    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe('C:\\HBuilderX\\cli.exe')
+    state.existsSync.mockReset().mockImplementation(p => p === 'C:/HBuilderX/cli.exe')
+    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe('C:/HBuilderX/cli.exe')
 
     state.existsSync.mockReturnValue(false)
     expect(() => resolveHBuilderCliPath(undefined, 'hbuilder-x')).toThrow('HX_HOME=C:\\HBuilderX')
@@ -255,7 +255,7 @@ describe('resolveHBuilderCliPath', () => {
     state.existsSync.mockReset().mockImplementation(p => p === alpha)
     expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe(alpha)
 
-    const user = nodePath.posix.join(os.homedir(), 'Applications/HBuilderX.app/Contents/MacOS/cli')
+    const user = path.join(os.homedir(), 'Applications/HBuilderX.app/Contents/MacOS/cli')
     state.existsSync.mockReset().mockImplementation(p => p === user)
     expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe(user)
   })
@@ -265,18 +265,18 @@ describe('resolveHBuilderCliPath', () => {
     state.findSoftware.mockImplementation((name: string) =>
       name === 'HBuilderX' ? 'C:\\Program Files\\HBuilderX' : null,
     )
-    state.existsSync.mockImplementation(p => p === 'C:\\Program Files\\HBuilderX\\cli.exe')
+    state.existsSync.mockImplementation(p => p === 'C:/Program Files/HBuilderX/cli.exe')
 
-    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe('C:\\Program Files\\HBuilderX\\cli.exe')
+    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe('C:/Program Files/HBuilderX/cli.exe')
   })
 
   it('hbuilder-x 在 Windows PATH 中只接受带有 HBuilderX 主程序的 cli.exe', () => {
     state.platform = 'windows'
     vi.stubEnv('PATH', '.\\HBuilderX;C:\\other;"D:\\HBuilder X"')
     state.existsSync.mockImplementation((p: string) =>
-      p === 'C:\\other\\cli.exe' || p === 'D:\\HBuilder X\\cli.exe' || p === 'D:\\HBuilder X\\HBuilderX.exe',
+      p === 'C:/other/cli.exe' || p === 'D:/HBuilder X/cli.exe' || p === 'D:/HBuilder X/HBuilderX.exe',
     )
-    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe('D:\\HBuilder X\\cli.exe')
+    expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe('D:/HBuilder X/cli.exe')
     expect(state.findSoftware).not.toHaveBeenCalled()
   })
 
@@ -361,7 +361,7 @@ describe('composeHBuilderArgs', () => {
 
   it('在 Windows 上按默认安装路径探测浏览器', () => {
     state.platform = 'windows'
-    state.existsSync.mockImplementation(p => p === 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe')
+    state.existsSync.mockImplementation(p => p === 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe')
     expect(composeHBuilderArgs('dev', 'h5', [], project))
       .toEqual(['launch', 'web', '--project', project, '--browser', 'Edge'])
   })
@@ -601,7 +601,7 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
     const promise = runHBuilderBuild('/cli', '/project', ['publish', 'mp-weixin'])
     children[0]!.emit('close', 0, null)
     await tick()
-    expect(state.statSync).toHaveBeenCalledWith(nodePath.join('/project', 'unpackage/dist/build/mp-weixin/app.json'), expect.anything())
+    expect(state.statSync).toHaveBeenCalledWith(path.join('/project', 'unpackage/dist/build/mp-weixin/app.json'), expect.anything())
     state.statSync.mockReturnValue({ isFile: () => true, size: 1, mtimeMs: 2 })
     children[1]!.stderr.emit('data', Buffer.from(err))
     children[1]!.emit('close', 0, null)
@@ -989,7 +989,7 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
   })
 
   it('web 平台名与 h5 使用同一组产物入口判断更新', () => {
-    const file = nodePath.join('/project', 'unpackage/dist/build/web/index.html')
+    const file = path.join('/project', 'unpackage/dist/build/web/index.html')
     state.statSync.mockImplementation((p: string) =>
       p === file ? { isFile: () => true, size: 1, mtimeMs: 1 } : undefined,
     )

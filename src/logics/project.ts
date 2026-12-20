@@ -1,7 +1,7 @@
 import type { UniHelperConfig } from '@/config/types'
 import fs from 'node:fs'
-import nodePath from 'node:path'
 import process from 'node:process'
+import path from 'pathe'
 
 function assertProjectDirectory(projectPath: string, key: 'path' | 'relativePath'): string {
   let isDirectory = false
@@ -27,20 +27,20 @@ export function resolveUniAppXProjectPath(
   cwd = process.cwd(),
 ): string {
   if (!config || typeof config !== 'object')
-    return cwd
+    return path.normalize(cwd)
   const { path: projectPath, relativePath } = config
 
   if (projectPath) {
-    if (!nodePath.isAbsolute(projectPath))
+    if (!path.isAbsolute(projectPath))
       throw new Error(`uniappx.path 需要填写绝对路径，相对路径请使用 uniappx.relativePath：${projectPath}`)
-    return assertProjectDirectory(nodePath.resolve(projectPath), 'path')
+    return assertProjectDirectory(path.resolve(projectPath), 'path')
   }
 
   if (relativePath) {
-    if (nodePath.isAbsolute(relativePath))
+    if (path.isAbsolute(relativePath))
       throw new Error(`uniappx.relativePath 需要填写相对当前工作目录的路径，绝对路径请使用 uniappx.path：${relativePath}`)
-    return assertProjectDirectory(nodePath.resolve(cwd, relativePath), 'relativePath')
+    return assertProjectDirectory(path.resolve(cwd, relativePath), 'relativePath')
   }
 
-  return cwd
+  return path.normalize(cwd)
 }
