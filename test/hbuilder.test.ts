@@ -7,6 +7,7 @@ import path from 'pathe'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   composeHBuilderArgs,
+  ensureHBuilderHeadless,
   getHBuilderFailureMessage,
   resolveHBuilderCliPath,
   resolveHBuilderPlatform,
@@ -20,6 +21,10 @@ const state = vi.hoisted(() => ({
   platform: 'mac' as 'mac' | 'windows' | 'linux',
   existsSync: vi.fn(),
   statSync: vi.fn(),
+  readFileSync: vi.fn(),
+  writeFileSync: vi.fn(),
+  unlinkSync: vi.fn(),
+  logInfo: vi.fn(),
   findSoftware: vi.fn(),
   spawn: vi.fn(),
 }))
@@ -37,8 +42,18 @@ vi.mock('std-env', () => ({
 }))
 
 vi.mock('node:fs', () => ({
-  default: { existsSync: state.existsSync, statSync: state.statSync },
+  default: {
+    existsSync: state.existsSync,
+    statSync: state.statSync,
+    readFileSync: state.readFileSync,
+    writeFileSync: state.writeFileSync,
+    unlinkSync: state.unlinkSync,
+  },
   existsSync: state.existsSync,
+}))
+
+vi.mock('../src/utils/log', () => ({
+  logger: { info: state.logInfo },
 }))
 
 vi.mock('../src/utils/findSoftware', () => ({
@@ -295,6 +310,130 @@ describe('resolveHBuilderCliPath', () => {
     expect(() => resolveHBuilderCliPath(undefined, 'hbuilder-x')).toThrow('HX_HOME')
     expect(() => resolveHBuilderCliPath({ cliPath: { mac: '/mac', windows: 'C:\\cli.exe' } }, 'hbuilder-x'))
       .toThrow(/Linux.*字符串/)
+  })
+})
+
+describe('ensureHBuilderHeadless', () => {
+  const cliPath = '/Applications/HBuilderX.app/Contents/MacOS/cli'
+  const iniPath = '/Applications/HBuilderX.app/Contents/MacOS/startup.ini'
+
+  beforeEach(() => {
+    state.platform = 'mac'
+    state.existsSync.mockReset().mockReturnValue(false)
+    state.readFileSync.mockReset()
+    state.writeFileSync.mockReset()
+    state.unlinkSync.mockReset()
+    state.logInfo.mockReset()
+  })
+
+  it('未配置 headless 时不读写 startup.ini', () => {
+    expect(ensureHBuilderHeadless(cliPath)).toBe(false)
+    expect(ensureHBuilderHeadless(cliPath, {})).toBe(false)
+    expect(state.existsSync).not.toHaveBeenCalled()
+    expect(state.writeFileSync).not.toHaveBeenCalled()
+    expect(state.unlinkSync).not.toHaveBeenCalled()
+    expect(state.logInfo).not.toHaveBeenCalled()
+  })
+
+  it('开启后在 CLI 同目录创建 startup.ini 并提示重启', () => {
+    expect(ensureHBuilderHeadless(cliPath, { headless: true })).toBe(true)
+    expect(state.writeFileSync).toHaveBeenCalledExactlyOnceWith(iniPath, '[General]\nHBUILDERX_CLI_HEADLESS=true\n', 'utf8')
+    expect(state.logInfo).toHaveBeenCalledWith(expect.stringContaining(iniPath))
+  })
+
+  it('在 Windows 下写入 cli.exe 同目录并保留已有内容与换行', () => {
+    state.platform = 'windows'
+    state.existsSync.mockReturnValue(true)
+    state.readFileSync.mockReturnValue('[General]\r\nOTHER=1\r\nHBUILDERX_CLI_HEADLESS=false\r\n')
+    expect(ensureHBuilderHeadless('C:/HBuilderX/cli.exe', { headless: true })).toBe(true)
+    expect(state.writeFileSync).toHaveBeenCalledExactlyOnceWith(
+      'C:/HBuilderX/startup.ini',
+      '[General]\r\nOTHER=1\r\nHBUILDERX_CLI_HEADLESS=true\r\n',
+      'utf8',
+    )
+  })
+
+  it('没有 General 段时追加，General 段缺少该项时插入到段首', () => {
+    state.existsSync.mockReturnValue(true)
+    state.readFileSync.mockReturnValue('[Other]\nA=1\n')
+    ensureHBuilderHeadless('/opt/cli', { headless: true })
+    expect(state.writeFileSync).toHaveBeenLastCalledWith('/opt/startup.ini', '[Other]\nA=1\n\n[General]\nHBUILDERX_CLI_HEADLESS=true\n', 'utf8')
+
+    state.readFileSync.mockReturnValue('[General]\n# keep\n[Other]\nX=1\n')
+    ensureHBuilderHeadless('/opt/cli', { headless: true })
+    expect(state.writeFileSync).toHaveBeenLastCalledWith('/opt/startup.ini', '[General]\nHBUILDERX_CLI_HEADLESS=true\n# keep\n[Other]\nX=1\n', 'utf8')
+  })
+
+  it('已为 true 时不重复写入', () => {
+    state.existsSync.mockReturnValue(true)
+    state.readFileSync.mockReturnValue('[General]\nHBUILDERX_CLI_HEADLESS=true\n')
+    expect(ensureHBuilderHeadless('/opt/cli', { headless: true })).toBe(false)
+    expect(state.writeFileSync).not.toHaveBeenCalled()
+    expect(state.logInfo).not.toHaveBeenCalled()
+  })
+
+  it('在 Linux 上不写入配置，CLI 本身即无头运行', () => {
+    state.platform = 'linux'
+    expect(ensureHBuilderHeadless('/opt/hbuilderx/cli', { headless: true })).toBe(false)
+    expect(ensureHBuilderHeadless('/opt/hbuilderx/cli', { headless: false })).toBe(false)
+    expect(state.existsSync).not.toHaveBeenCalled()
+  })
+
+  it('关闭时从 startup.ini 移除该项并保留其他内容', () => {
+    state.existsSync.mockReturnValue(true)
+    state.readFileSync.mockReturnValue('[General]\r\nOTHER=1\r\nHBUILDERX_CLI_HEADLESS=true\r\n')
+    expect(ensureHBuilderHeadless(cliPath, { headless: false })).toBe(true)
+    expect(state.writeFileSync).toHaveBeenCalledExactlyOnceWith(iniPath, '[General]\r\nOTHER=1\r\n', 'utf8')
+    expect(state.unlinkSync).not.toHaveBeenCalled()
+    expect(state.logInfo).toHaveBeenCalledWith(expect.stringContaining('已移除'))
+  })
+
+  it('关闭时移除空 General 段并保留其他段，文件没有其他内容时直接删除', () => {
+    state.existsSync.mockReturnValue(true)
+    state.readFileSync.mockReturnValue('[Other]\nA=1\n\n[General]\nHBUILDERX_CLI_HEADLESS=true\n')
+    expect(ensureHBuilderHeadless('/opt/cli', { headless: false })).toBe(true)
+    expect(state.writeFileSync).toHaveBeenLastCalledWith('/opt/startup.ini', '[Other]\nA=1\n', 'utf8')
+
+    state.writeFileSync.mockReset()
+    state.readFileSync.mockReturnValue('[General]\nHBUILDERX_CLI_HEADLESS=true\n')
+    expect(ensureHBuilderHeadless('/opt/cli', { headless: false })).toBe(true)
+    expect(state.unlinkSync).toHaveBeenCalledExactlyOnceWith('/opt/startup.ini')
+    expect(state.writeFileSync).not.toHaveBeenCalled()
+  })
+
+  it('关闭时文件不存在或没有该项都不改动', () => {
+    expect(ensureHBuilderHeadless(cliPath, { headless: false })).toBe(false)
+    expect(state.writeFileSync).not.toHaveBeenCalled()
+    expect(state.unlinkSync).not.toHaveBeenCalled()
+
+    state.existsSync.mockReturnValue(true)
+    state.readFileSync.mockReturnValue('[General]\nOTHER=1\n')
+    expect(ensureHBuilderHeadless(cliPath, { headless: false })).toBe(false)
+    expect(state.writeFileSync).not.toHaveBeenCalled()
+    expect(state.unlinkSync).not.toHaveBeenCalled()
+    expect(state.logInfo).not.toHaveBeenCalled()
+  })
+
+  it('读写失败时抛出带路径的错误', () => {
+    state.writeFileSync.mockImplementation(() => {
+      throw new Error('EACCES')
+    })
+    expect(() => ensureHBuilderHeadless(cliPath, { headless: true }))
+      .toThrow(`写入 HBuilder X 无头模式配置失败：${iniPath}`)
+
+    state.existsSync.mockReturnValue(true)
+    state.readFileSync.mockImplementation(() => {
+      throw new Error('EISDIR')
+    })
+    expect(() => ensureHBuilderHeadless(cliPath, { headless: true }))
+      .toThrow(`读取 HBuilder X 无头模式配置失败：${iniPath}`)
+
+    state.readFileSync.mockReset().mockReturnValue('[General]\nHBUILDERX_CLI_HEADLESS=true\n')
+    state.unlinkSync.mockImplementation(() => {
+      throw new Error('EPERM')
+    })
+    expect(() => ensureHBuilderHeadless(cliPath, { headless: false }))
+      .toThrow(`删除 HBuilder X 无头模式配置失败：${iniPath}`)
   })
 })
 

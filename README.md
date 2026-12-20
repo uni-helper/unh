@@ -101,6 +101,7 @@ pnpm dev wx
 | `uniappx.sdk` | uni-app x 使用的编辑器 SDK，`'hbuilder-v'`（默认）或 `'hbuilder-x'` |
 | `uniappx.hbuilderV.cliPath` | HBuilder V CLI 路径，默认自动探测 |
 | `uniappx.hbuilderX.cliPath` | HBuilder X CLI 路径，默认自动探测 |
+| `uniappx.hbuilderX.headless` | HBuilder X 无头模式开关：`true` 写入 `startup.ini`，`false` 移除该项并恢复 UI 模式，未配置不处理 |
 | `uniappx.path` | uni-app x 项目目录的绝对路径，同时配置时优先于 `uniappx.relativePath` |
 | `uniappx.relativePath` | uni-app x 项目目录相对当前工作目录的路径，未配置 `uniappx.path` 时生效 |
 | `deploy` | 部署配置，字段同 `@uni-helper/deploy` |
@@ -180,7 +181,7 @@ unh build mp-weixin --version 1.2.3
 - 其余参数透传给所选编辑器的 CLI；`--project`、`--platform`、`--type`、`--ssr` 由 unh 管理，不要手动传入。
 - Web 不支持 `--compile true`；微信发行的 `--version` 指定上传版本号。
 - HBuilder V 的 Web 端未传 `--browser` 时会自动探测本机浏览器；HBuilder X 保持默认内置浏览器（`Built`），需要时手动传 `--browser`。
-- HBuilder X 在启动和导入项目前会先执行 `cli open`，未开启无头模式时会启动 HBuilder X 窗口。
+- HBuilder X 在启动和导入项目前会先执行 `cli open`，未开启[无头模式](#无头模式)时会启动 HBuilder X 窗口。
 
 ### CLI 路径
 
@@ -204,6 +205,35 @@ export default defineConfig({
 ```
 
 Linux 仅支持 HBuilder X CLI，需要将 `uniappx.hbuilderX.cliPath` 配置为 CLI 文件路径字符串（或设置 `HX_HOME`），没有默认探测路径。
+
+### 无头模式
+
+HBuilder X 5.36+ 支持无头模式：不打开图形界面，仅保留 CLI 能力，适合无图形界面的服务器、容器和 CI。`uniappx.hbuilderX.headless` 的作用：
+
+- `true`：在 HBuilder X CLI 同目录写入 `startup.ini`（macOS 为 `HBuilderX.app/Contents/MacOS/startup.ini`，Windows 为安装目录下的 `startup.ini`），在 `[General]` 段添加或更新 `HBUILDERX_CLI_HEADLESS=true`
+- `false`：从 `startup.ini` 的 `[General]` 段删除 `HBUILDERX_CLI_HEADLESS` 项，移除后文件没有其他内容时删除 `startup.ini`，用于关闭之前开启过的无头模式
+- 未配置：不修改或删除已有的 `startup.ini`
+
+```ini
+[General]
+HBUILDERX_CLI_HEADLESS=true
+```
+
+```ts
+export default defineConfig({
+  uniappx: {
+    sdk: 'hbuilder-x',
+    hbuilderX: {
+      // true 开启无头模式；false 关闭并从 startup.ini 中移除该项
+      headless: true,
+    },
+  },
+})
+```
+
+- 已有的 `startup.ini` 会保留其他内容，仅添加、更新或删除该项；修改后需要重启 HBuilder X（`cli open`）才会生效。
+- 无头模式与 UI 模式互斥：开启后双击 HBuilder X 不会启动图形界面，将 `headless` 设为 `false` 或手动移除 `startup.ini` 后重启即可恢复 UI 模式。
+- Linux 版 CLI 本身即无头运行，无需配置，`headless` 在 Linux 上不生效。
 
 ### 项目目录
 
@@ -274,7 +304,7 @@ uni-app x 的微信产物默认从 `unpackage/dist/build/mp-weixin` 读取，部
 
 ## API 参考
 
-`defineConfig(config)` 原样返回配置，用于类型提示。从包入口导出的类型：`UniHelperConfig`、`HookOptions`、`PlatformAlias`、`CliPathConfig`、`ManifestOptions`、`HBuilderConfig`、`UniAppXConfig`、`UniAppXSDK`。
+`defineConfig(config)` 原样返回配置，用于类型提示。从包入口导出的类型：`UniHelperConfig`、`HookOptions`、`PlatformAlias`、`CliPathConfig`、`ManifestOptions`、`HBuilderConfig`、`HBuilderXConfig`、`UniAppXConfig`、`UniAppXSDK`。
 
 ## 参与贡献
 

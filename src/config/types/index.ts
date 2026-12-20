@@ -71,6 +71,25 @@ export interface HBuilderConfig {
 }
 
 /**
+ * HBuilder X 配置
+ */
+export interface HBuilderXConfig extends HBuilderConfig {
+  /**
+   * 是否开启 HBuilder X 无头模式（需要 HBuilder X 5.36+，修改后需重启 HBuilder X 才会生效）
+   *
+   * - `true`：在 CLI 可执行文件同目录写入 `startup.ini`，在 `[General]` 段添加或更新 `HBUILDERX_CLI_HEADLESS=true`，
+   *   不打开图形界面、仅保留 CLI 能力
+   * - `false`：从同目录 `startup.ini` 的 `[General]` 段删除 `HBUILDERX_CLI_HEADLESS` 项，移除后文件没有其他内容时删除 `startup.ini`，
+   *   用于关闭之前开启过的无头模式、恢复 UI 模式
+   * - 不配置：不修改或删除已有的 `startup.ini`
+   *
+   * 无头模式与 UI 模式互斥：开启后双击 HBuilder X 不会启动图形界面，需要将 `headless` 设为 `false`
+   * 或手动移除 `startup.ini` 后重启才能恢复 UI 模式。Linux 版 CLI 本身即无头运行，无需配置，此配置在 Linux 上不生效。
+   */
+  headless?: boolean
+}
+
+/**
  * uni-app x 项目配置
  * 在配置中设置 `uniappx`（对象或 `true`）即视为 uni-app x 项目
  */
@@ -87,7 +106,7 @@ export interface UniAppXConfig {
   /**
    * HBuilder X 配置，`sdk` 为 `'hbuilder-x'` 时生效
    */
-  hbuilderX?: HBuilderConfig
+  hbuilderX?: HBuilderXConfig
   /**
    * uni-app x 项目目录的完整路径（绝对路径，目录内包含 manifest.json）
    * 同时配置时优先于 `relativePath`，默认使用当前工作目录

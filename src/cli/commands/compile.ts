@@ -5,6 +5,7 @@ import process from 'node:process'
 import {
   composeHBuilderArgs,
   composeUniArgs,
+  ensureHBuilderHeadless,
   executeUniCommandOnBuild,
   executeUniCommandOnDev,
   formatCommand,
@@ -32,7 +33,7 @@ export async function handleCompileCommand(
   let platform = resolvePlatformAlias(target, config.platform?.alias) as Platform
   let hbuilder: { sdk: UniAppXSDK, cliPath: string, projectPath: string, args: string[] } | undefined
 
-  // SDK、参数和路径校验失败时，不能加载环境变量或执行用户钩子。
+  // SDK、参数、路径校验或无头模式配置写入失败时，不能加载环境变量或执行用户钩子。
   if (uniAppX) {
     try {
       const sdk = resolveUniAppXSDK(config.uniappx)
@@ -40,7 +41,10 @@ export async function handleCompileCommand(
       const args = composeHBuilderArgs(command, platform, rawArgs, projectPath, sdk)
       const uniappx = config.uniappx && typeof config.uniappx === 'object' ? config.uniappx : undefined
       const hbuilderConfig = sdk === 'hbuilder-x' ? uniappx?.hbuilderX : uniappx?.hbuilderV
-      hbuilder = { sdk, cliPath: resolveHBuilderCliPath(hbuilderConfig, sdk), projectPath, args }
+      const cliPath = resolveHBuilderCliPath(hbuilderConfig, sdk)
+      if (sdk === 'hbuilder-x')
+        ensureHBuilderHeadless(cliPath, uniappx?.hbuilderX)
+      hbuilder = { sdk, cliPath, projectPath, args }
     }
     catch (error) {
       logger.error(error instanceof Error ? error.message : error)

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   loadConfig: vi.fn(),
   openMPDevtools: vi.fn(),
   loggerError: vi.fn(),
+  loggerInfo: vi.fn(),
   log: vi.fn(),
   assertEsmProject: vi.fn(),
 }))
@@ -27,7 +28,7 @@ vi.mock('local-pkg', () => ({
 vi.mock('std-env', () => ({ isWindows: false, isMacOS: true, isLinux: false }))
 vi.mock('unconfig', () => ({ loadConfig: mocks.loadConfig }))
 vi.mock('../src/logics/esm', () => ({ assertEsmProject: mocks.assertEsmProject }))
-vi.mock('../src/utils/log', () => ({ logger: { error: mocks.loggerError, warn: vi.fn() } }))
+vi.mock('../src/utils/log', () => ({ logger: { error: mocks.loggerError, info: mocks.loggerInfo, warn: vi.fn() } }))
 
 describe('从 cac 入口到子进程', () => {
   const hooks = { prepare: vi.fn(), dev: vi.fn(), build: vi.fn(), onBuildAfter: vi.fn(), onDevAfter: vi.fn() }
@@ -400,6 +401,42 @@ describe('从 cac 入口到子进程', () => {
       expect(mocks.spawn).toHaveBeenCalledTimes(3)
       expect(mocks.spawn).toHaveBeenNthCalledWith(3, cliPath, ['publish', 'web', '--project', dir], expect.objectContaining({ cwd: dir }))
       expect(hooks.onBuildAfter).toHaveBeenCalledOnce()
+    })
+
+    it('hbuilderX.headless 为 true 时在 CLI 同目录写入 startup.ini', async () => {
+      const cliPath = path.join(dir, 'cli')
+      config.uniappx = { sdk: 'hbuilder-x', hbuilderX: { cliPath, headless: true } }
+      output = 'ready in 123ms.\n'
+
+      await run('dev')
+
+      expect(fs.readFileSync(path.join(dir, 'startup.ini'), 'utf8')).toBe('[General]\nHBUILDERX_CLI_HEADLESS=true\n')
+      expect(mocks.loggerInfo).toHaveBeenCalledWith(expect.stringContaining(path.join(dir, 'startup.ini')))
+      expect(mocks.spawn).toHaveBeenNthCalledWith(1, cliPath, ['open'], expect.objectContaining({ cwd: dir }))
+    })
+
+    it('未配置 headless 时不修改已有的 startup.ini', async () => {
+      const cliPath = path.join(dir, 'cli')
+      const iniPath = path.join(dir, 'startup.ini')
+      fs.writeFileSync(iniPath, '[General]\nHBUILDERX_CLI_HEADLESS=true\n')
+      config.uniappx = { sdk: 'hbuilder-x', hbuilderX: { cliPath } }
+
+      await run('build')
+
+      expect(fs.readFileSync(iniPath, 'utf8')).toBe('[General]\nHBUILDERX_CLI_HEADLESS=true\n')
+      expect(mocks.loggerInfo).not.toHaveBeenCalled()
+    })
+
+    it('hbuilderX.headless 为 false 时移除 startup.ini 中的配置项', async () => {
+      const cliPath = path.join(dir, 'cli')
+      const iniPath = path.join(dir, 'startup.ini')
+      fs.writeFileSync(iniPath, '[General]\nHBUILDERX_CLI_HEADLESS=true\n')
+      config.uniappx = { sdk: 'hbuilder-x', hbuilderX: { cliPath, headless: false } }
+
+      await run('build')
+
+      expect(fs.existsSync(iniPath)).toBe(false)
+      expect(mocks.loggerInfo).toHaveBeenCalledWith(expect.stringContaining('已移除'))
     })
 
     it('不支持的 sdk 在加载环境和执行钩子前中止', async () => {
