@@ -10,8 +10,22 @@ import { logger } from '@/utils/log'
  * 通过 `@uni-helper/deploy` 的 open 能力打开小程序开发者工具。
  *
  * 产物目录固定为本次 dev 的输出目录，不要求配置上传私钥或平台凭据；
- * 工具路径取 `mpDevTools.devToolsInstallPath`，未配置时回退到 `deploy.<平台>.devToolsInstallPath`。
+ * 工具路径按当前平台取 `mpDevTools.path[platform]`（对象形式按当前系统取 `mac` 或 `windows`），
+ * 未配置时回退到 `deploy.<平台>.devToolsInstallPath`。
  */
+
+function pickDevToolsInstallPath(
+  value: string | { mac: string, windows: string } | undefined,
+): string | undefined {
+  if (typeof value === 'string' || !value)
+    return value
+
+  if (process.platform === 'darwin')
+    return value.mac
+  if (process.platform === 'win32')
+    return value.windows
+  return undefined
+}
 export async function openMPDevtools(
   platform: Platform,
   outputDir: string,
@@ -35,7 +49,7 @@ export async function openMPDevtools(
 
     const cwd = process.cwd()
     const resolved = await loadConfig(config.deploy ?? {}, cwd, { configFile: false })
-    const devToolsInstallPath = config.mpDevTools.devToolsInstallPath
+    const devToolsInstallPath = pickDevToolsInstallPath(config.mpDevTools.path?.[deployPlatform])
     // 平台配置可能为空，用 Object.assign 写入以保证本次 dev 输出目录始终生效
     Object.assign(resolved, {
       [deployPlatform]: {

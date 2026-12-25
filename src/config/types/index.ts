@@ -1,4 +1,4 @@
-import type { DeployUserConfig } from '@uni-helper/deploy'
+import type { Platform as DeployPlatform, DeployUserConfig } from '@uni-helper/deploy'
 import type { BuildPhase } from '@/cli/types'
 import type { Platform } from '@/constants'
 
@@ -221,11 +221,31 @@ export interface UniHelperConfig {
      */
     open?: boolean
     /**
-     * 开发者工具安装路径（macOS 微信、百度填 `.app` 所在目录）
-     * 支持 `mp-weixin`、`mp-alipay`、`mp-dingtalk`、`mp-baidu`，`mp-toutiao` 由 `tt-ide-cli` 自行查找
-     * @default 不设置时回退到 `deploy.<平台>.devToolsInstallPath`，再未配置则由平台工具默认探测
+     * 按平台指定小程序开发者工具路径，键为平台名，只读取当前 `dev` 平台对应的值
+     * 值可写字符串，或按系统写 `{ mac, windows }`（macOS 取 `mac`，Windows 取 `windows`）
+     * 微信、百度填工具安装目录（macOS 填 `.app` 目录，Windows 填含 `cli.bat` 的安装目录）；
+     * 支付宝、钉钉填传给 `minidev` 的应用路径（`appPath`）；
+     * 对 `mp-weixin`、`mp-alipay`、`mp-dingtalk`、`mp-baidu` 生效，`mp-toutiao` 由 `tt-ide-cli` 自行查找
+     *
+     * @example
+     * ```ts
+     * export default defineConfig({
+     *   mpDevTools: {
+     *     open: true,
+     *     path: {
+     *       'mp-weixin': {
+     *         mac: '/Applications/wechatwebdevtools.app',
+     *         windows: 'D:\\wechatwebdevtools',
+     *       },
+     *       'mp-alipay': '/Applications/alipay-ide.app',
+     *     },
+     *   },
+     * })
+     * ```
+     *
+     * @default 不设置、当前平台未配置或当前系统未提供对应值时，回退到 `deploy.<平台>.devToolsInstallPath`，再未配置则由平台工具默认探测
      */
-    devToolsInstallPath?: string
+    path?: Partial<Record<DeployPlatform, string | PlatformSpecificString>>
   }
   /**
    * uni-app x 配置
@@ -233,7 +253,7 @@ export interface UniHelperConfig {
    */
   uniappx?: boolean | UniAppXConfig
   /**
-   * 小程序部署配置，供 `unh deploy` 使用；启用 `mpDevTools.open` 时其中的 `devToolsInstallPath` 也可作为工具路径兜底（推荐用 `mpDevTools.devToolsInstallPath`）。
+   * 小程序部署配置，供 `unh deploy` 使用；启用 `mpDevTools.open` 时其中的 `devToolsInstallPath` 也可作为工具路径兜底（推荐用 `mpDevTools.path`）。
    *
    * @example
    * ```ts

@@ -97,7 +97,7 @@ pnpm dev wx
 | `hooks` | `prepare`、`dev`、`onDevAfter`、`build`、`onBuildAfter` |
 | `env` | 加载环境变量并生成类型声明，默认关闭 |
 | `mpDevTools` | 普通 uni-app 项目在 `unh dev` 就绪后自动打开小程序开发者工具 |
-| `mpDevTools.devToolsInstallPath` | 开发者工具安装路径，支持 `mp-weixin`、`mp-alipay`、`mp-dingtalk`、`mp-baidu` |
+| `mpDevTools.path` | 按平台指定开发者工具路径的对象（键为平台名，值为字符串或 `{ mac, windows }`），对 `mp-weixin`、`mp-alipay`、`mp-dingtalk`、`mp-baidu` 生效 |
 | `uniappx` | uni-app x 项目开关与配置，设为 `true` 或对象即按 uni-app x 项目处理，默认普通 uni-app |
 | `uniappx.sdk` | uni-app x 使用的编辑器 SDK，`'hbuilder-v'`（默认）或 `'hbuilder-x'` |
 | `uniappx.hbuilderV.cliPath` | HBuilder V CLI 路径，默认自动探测 |
@@ -127,12 +127,18 @@ export default defineConfig({
   },
   mpDevTools: {
     open: true,
+    path: {
+      'mp-weixin': {
+        mac: '/Applications/wechatwebdevtools.app',
+        windows: 'D:\\wechatwebdevtools',
+      },
+    },
   },
 })
 ```
 
 - `env` 的 `mode` 不能是 `local`。
-- `mpDevTools.open` 仅对普通 uni-app 项目生效，使用本次 `dev` 的输出目录，覆盖平台级 `projectPath`。不要求配置 `deploy` 字段、上传私钥或平台凭据，也无需安装仅部署用到的 CI 包；只需按平台准备打开工具本身需要的依赖：`mp-weixin`、`mp-baidu` 只需本机安装对应开发者工具（微信还需在 设置 → 安全设置 中开启服务端口），`mp-alipay`、`mp-dingtalk` 需安装 `minidev`，`mp-toutiao` 需安装 `tt-ide-cli`。工具安装路径优先通过 `mpDevTools.devToolsInstallPath` 指定（无需配置 `deploy`，macOS 下微信、百度填 `.app` 目录），未配置时也兼容回退到 `deploy.<平台>.devToolsInstallPath`。uni-app x 的开发者工具由所选的 HBuilder SDK 启动。
+- `mpDevTools.open` 仅对普通 uni-app 项目生效，使用本次 `dev` 的输出目录，覆盖平台级 `projectPath`。不要求配置 `deploy` 字段、上传私钥或平台凭据，也无需安装仅部署用到的 CI 包；只需按平台准备打开工具本身需要的依赖：`mp-weixin`、`mp-baidu` 只需本机安装对应开发者工具（微信还需在 设置 → 安全设置 中开启服务端口），`mp-alipay`、`mp-dingtalk` 需安装 `minidev`，`mp-toutiao` 需安装 `tt-ide-cli`。工具路径优先通过 `mpDevTools.path` 按平台指定（键为平台名，值为字符串或 `{ mac, windows }`，只读取当前 `dev` 平台和当前操作系统对应的值，macOS 取 `mac`、Windows 取 `windows`；微信、百度填安装目录或 macOS `.app` 目录，支付宝、钉钉填应用路径；无需配置 `deploy`），当前平台或当前系统未配置时兼容回退到 `deploy.<平台>.devToolsInstallPath`。uni-app x 的开发者工具由所选的 HBuilder SDK 启动。
 - `autoGenerate` 已废弃，无需配置。
 
 完整文档见 [uni-helper.js.org/unh](https://uni-helper.js.org/unh)。

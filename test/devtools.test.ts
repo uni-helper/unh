@@ -20,6 +20,7 @@ vi.mock('../src/utils/log', () => ({ logger: mocks.logger }))
 
 describe('自动打开小程序开发者工具', () => {
   const cwd = '/project'
+  const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(process, 'cwd').mockReturnValue(cwd)
@@ -31,7 +32,14 @@ describe('自动打开小程序开发者工具', () => {
     mocks.open.mockResolvedValue([{ success: true }])
   })
 
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.restoreAllMocks()
+    Object.defineProperty(process, 'platform', originalPlatform)
+  })
+
+  function mockOs(platform: string) {
+    Object.defineProperty(process, 'platform', { ...originalPlatform, value: platform })
+  }
 
   it('关闭、非小程序平台都不调用 SDK', async () => {
     await openMPDevtools('mp-weixin', 'dist/dev/mp-weixin', {})
@@ -76,9 +84,15 @@ describe('自动打开小程序开发者工具', () => {
     })
   })
 
-  it('mpDevTools.devToolsInstallPath 优先于 deploy 中的同名字段', async () => {
+  it('mpDevTools.path 优先于 deploy 的 devToolsInstallPath，且只取当前平台的值', async () => {
     await openMPDevtools('mp-weixin', 'dist/dev/mp-weixin', {
-      mpDevTools: { open: true, devToolsInstallPath: '/mpdevtools/devtools.app' },
+      mpDevTools: {
+        open: true,
+        path: {
+          'mp-weixin': '/mpdevtools/wechat.app',
+          'mp-alipay': '/mpdevtools/alipay.app',
+        },
+      },
       deploy: {
         'mp-weixin': { devToolsInstallPath: '/deploy/devtools.app' },
       },
@@ -89,28 +103,124 @@ describe('自动打开小程序开发者工具', () => {
       configFile: false,
       config: expect.objectContaining({
         'mp-weixin': {
-          devToolsInstallPath: '/mpdevtools/devtools.app',
+          devToolsInstallPath: '/mpdevtools/wechat.app',
           projectPath: 'dist/dev/mp-weixin',
         },
       }),
     })
   })
 
-  it('只配置 mpDevTools.devToolsInstallPath（不配 deploy）也能传给 SDK', async () => {
-    await openMPDevtools('mp-weixin', 'dist/dev/mp-weixin', {
-      mpDevTools: { open: true, devToolsInstallPath: '/mpdevtools/devtools.app' },
-    })
-    expect(mocks.open).toHaveBeenCalledWith({
+  it('只配置 mpDevTools.path（不配 deploy）时按当前平台传给 SDK', async () => {
+    const config = {
+      mpDevTools: {
+        open: true,
+        path: {
+          'mp-weixin': '/mpdevtools/wechat.app',
+          'mp-alipay': '/mpdevtools/alipay.app',
+        },
+      },
+    }
+    await openMPDevtools('mp-weixin', 'dist/dev/mp-weixin', config)
+    await openMPDevtools('mp-alipay', 'dist/dev/mp-alipay', config)
+    expect(mocks.open).toHaveBeenNthCalledWith(1, expect.objectContaining({
       platform: 'mp-weixin',
-      cwd,
-      configFile: false,
       config: expect.objectContaining({
         'mp-weixin': {
-          devToolsInstallPath: '/mpdevtools/devtools.app',
+          devToolsInstallPath: '/mpdevtools/wechat.app',
           projectPath: 'dist/dev/mp-weixin',
         },
       }),
+    }))
+    expect(mocks.open).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      platform: 'mp-alipay',
+      config: expect.objectContaining({
+        'mp-alipay': {
+          devToolsInstallPath: '/mpdevtools/alipay.app',
+          projectPath: 'dist/dev/mp-alipay',
+        },
+      }),
+    }))
+  })
+
+  it('mpDevTools.path 没有当前平台时回退到 deploy.<平台>.devToolsInstallPath', async () => {
+    await openMPDevtools('mp-alipay', 'dist/dev/mp-alipay', {
+      mpDevTools: { open: true, path: { 'mp-weixin': '/mpdevtools/wechat.app' } },
+      deploy: {
+        'mp-alipay': { devToolsInstallPath: '/deploy/alipay.app' },
+      },
     })
+    expect(mocks.open).toHaveBeenCalledWith(expect.objectContaining({
+      platform: 'mp-alipay',
+      config: expect.objectContaining({
+        'mp-alipay': {
+          devToolsInstallPath: '/deploy/alipay.app',
+          projectPath: 'dist/dev/mp-alipay',
+        },
+      }),
+    }))
+  })
+
+  it.each([
+    ['darwin', '/ide/mac-wechat.app'],
+    ['win32', 'D:\\ide\\win-wechat'],
+  ])('mpDevTools.path 为 { mac, windows } 时在 %s 取对应系统的路径', async (os, expectedPath) => {
+    mockOs(os)
+    await openMPDevtools('mp-weixin', 'dist/dev/mp-weixin', {
+      mpDevTools: {
+        open: true,
+        path: {
+          'mp-weixin': { mac: '/ide/mac-wechat.app', windows: 'D:\\ide\\win-wechat' },
+        },
+      },
+    })
+    expect(mocks.open).toHaveBeenCalledWith(expect.objectContaining({
+      config: expect.objectContaining({
+        'mp-weixin': {
+          devToolsInstallPath: expectedPath,
+          projectPath: 'dist/dev/mp-weixin',
+        },
+      }),
+    }))
+  })
+
+  it('当前系统没有对应值时不误用其他系统的路径（Linux 回退到 deploy）', async () => {
+    mockOs('linux')
+    await openMPDevtools('mp-weixin', 'dist/dev/mp-weixin', {
+      mpDevTools: {
+        open: true,
+        path: {
+          'mp-weixin': { mac: '/ide/mac-wechat.app', windows: 'D:\\ide\\win-wechat' },
+        },
+      },
+      deploy: {
+        'mp-weixin': { devToolsInstallPath: '/deploy/linux-wechat' },
+      },
+    })
+    expect(mocks.open).toHaveBeenCalledWith(expect.objectContaining({
+      config: expect.objectContaining({
+        'mp-weixin': {
+          devToolsInstallPath: '/deploy/linux-wechat',
+          projectPath: 'dist/dev/mp-weixin',
+        },
+      }),
+    }))
+  })
+
+  it('当前系统没有对应值且未配置 deploy 时不传 devToolsInstallPath，走工具默认探测', async () => {
+    mockOs('linux')
+    await openMPDevtools('mp-weixin', 'dist/dev/mp-weixin', {
+      mpDevTools: {
+        open: true,
+        path: {
+          'mp-weixin': { mac: '/ide/mac-wechat.app', windows: 'D:\\ide\\win-wechat' },
+        },
+      },
+    })
+    expect(mocks.open).toHaveBeenCalledWith(expect.objectContaining({
+      config: expect.objectContaining({
+        'mp-weixin': { projectPath: 'dist/dev/mp-weixin' },
+      }),
+    }))
   })
 
   it('未配置 deploy 时补齐平台 projectPath 为本次输出目录并调用 open', async () => {

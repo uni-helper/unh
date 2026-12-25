@@ -91,12 +91,18 @@ describe('openMPDevtools 与真实 @uni-helper/deploy 联动（不 mock SDK）',
     expect(mocks.logger.error).not.toHaveBeenCalled()
   })
 
-  it('mpDevTools.devToolsInstallPath 优先于 deploy 同名字段（含旧的 build projectPath），且不校验 appid/toolId', async () => {
+  it('mpDevTools.path 优先于 deploy 同名字段且只取当前平台（含旧的 build projectPath），不校验凭据', async () => {
     const projectDir = makeProject()
     vi.spyOn(process, 'cwd').mockReturnValue(projectDir)
 
     await openMPDevtools('mp-alipay', 'dist/dev/mp-alipay', {
-      mpDevTools: { open: true, devToolsInstallPath: '/custom/mpdevtools-ide' },
+      mpDevTools: {
+        open: true,
+        path: {
+          'mp-alipay': '/custom/mpdevtools-ide',
+          'mp-weixin': '/custom/other-wechat-ide',
+        },
+      },
       deploy: {
         'mp-alipay': {
           devToolsInstallPath: '/custom/deploy-ide',
@@ -118,12 +124,18 @@ describe('openMPDevtools 与真实 @uni-helper/deploy 联动（不 mock SDK）',
     expect(mocks.logger.error).not.toHaveBeenCalled()
   })
 
-  it('只配 mpDevTools.devToolsInstallPath 不配 deploy 时也能透传给 minidev 的 appPath', async () => {
+  it('只配 mpDevTools.path 不配 deploy 时也能把当前平台路径透传给 minidev 的 appPath', async () => {
     const projectDir = makeProject()
     vi.spyOn(process, 'cwd').mockReturnValue(projectDir)
 
     await openMPDevtools('mp-alipay', 'dist/dev/mp-alipay', {
-      mpDevTools: { open: true, devToolsInstallPath: '/custom/only-mpdevtools-ide' },
+      mpDevTools: {
+        open: true,
+        path: {
+          'mp-alipay': '/custom/only-mpdevtools-ide',
+          'mp-weixin': '/custom/other-wechat-ide',
+        },
+      },
     })
 
     expect(readEvents(projectDir)).toEqual([
@@ -132,6 +144,38 @@ describe('openMPDevtools 与真实 @uni-helper/deploy 联动（不 mock SDK）',
         payload: {
           project: resolve(projectDir, 'dist/dev/mp-alipay'),
           appPath: '/custom/only-mpdevtools-ide',
+        },
+      },
+    ])
+    expect(mocks.logger.warn).not.toHaveBeenCalled()
+    expect(mocks.logger.error).not.toHaveBeenCalled()
+  })
+
+  it('mpDevTools.path 使用 { mac, windows } 时按当前真实操作系统传给 minidev 的 appPath', async () => {
+    const projectDir = makeProject()
+    vi.spyOn(process, 'cwd').mockReturnValue(projectDir)
+    const expectedAppPath = process.platform === 'darwin'
+      ? '/real-mac-alipay-ide'
+      : process.platform === 'win32' ? 'C:\\real-win-alipay-ide' : undefined
+
+    await openMPDevtools('mp-alipay', 'dist/dev/mp-alipay', {
+      mpDevTools: {
+        open: true,
+        path: {
+          'mp-alipay': {
+            mac: '/real-mac-alipay-ide',
+            windows: 'C:\\real-win-alipay-ide',
+          },
+        },
+      },
+    })
+
+    expect(readEvents(projectDir)).toEqual([
+      {
+        event: 'startIde',
+        payload: {
+          project: resolve(projectDir, 'dist/dev/mp-alipay'),
+          ...(expectedAppPath ? { appPath: expectedAppPath } : {}),
         },
       },
     ])
