@@ -1,6 +1,7 @@
 minimumReleaseAgeExclude:
   - dotenv@18.0.10
   - '@uni-helper/plugin-uni@0.1.2'
+  - '@uni-helper/deploy@0.4.0'
 
 trustPolicy: off
 shellEmulator: true
@@ -12,9 +13,10 @@ packages:
 allowBuilds:
   core-js: true
   esbuild: true
+
 # 主包依赖，版本统一在这里改
 catalog:
-  '@uni-helper/deploy': ^0.1.0
+  '@uni-helper/deploy': ^0.4.0
   cac: ^7.1.0
   consola: ^3.4.2
   cross-spawn: ^7.0.6

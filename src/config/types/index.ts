@@ -216,7 +216,7 @@ export interface UniHelperConfig {
     /**
      * 是否在 `unh dev` 就绪后自动打开小程序开发者工具
      * 复用 `@uni-helper/deploy` 的 `open` 能力，产物目录自动使用本次 dev 的输出目录；
-     * 平台凭据、`devToolsInstallPath` 等配置沿用 `deploy` 字段与环境变量
+     * 无需配置上传私钥或平台凭据，`devToolsInstallPath` 可通过 `deploy` 字段选用
      * @default false
      */
     open?: boolean
@@ -227,7 +227,7 @@ export interface UniHelperConfig {
    */
   uniappx?: boolean | UniAppXConfig
   /**
-   * 小程序部署配置，供 `unh deploy` 和启用 `mpDevTools.open` 的 `unh dev` 使用。
+   * 小程序部署配置，供 `unh deploy` 使用；启用 `mpDevTools.open` 时也可选用其中的 `devToolsInstallPath` 等字段，无需填写上传凭据。
    *
    * @example
    * ```ts

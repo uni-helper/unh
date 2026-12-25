@@ -131,7 +131,7 @@ export default defineConfig({
 ```
 
 - `env` 的 `mode` 不能是 `local`。
-- `mpDevTools.open` 仅对普通 uni-app 项目生效，使用本次 `dev` 的输出目录，覆盖平台级 `projectPath`。请按[部署](#部署)说明安装对应的 CI 包并配置平台信息；工具安装路径可通过 `deploy.<平台>.devToolsInstallPath` 指定。uni-app x 的开发者工具由所选的 HBuilder SDK 启动。
+- `mpDevTools.open` 仅对普通 uni-app 项目生效，使用本次 `dev` 的输出目录，覆盖平台级 `projectPath`。不要求配置 `deploy` 字段、上传私钥或平台凭据，也无需安装仅部署用到的 CI 包；只需按平台准备打开工具本身需要的依赖：`mp-weixin`、`mp-baidu` 只需本机安装对应开发者工具（微信还需在 设置 → 安全设置 中开启服务端口），`mp-alipay`、`mp-dingtalk` 需安装 `minidev`，`mp-toutiao` 需安装 `tt-ide-cli`。工具安装路径可通过 `deploy.<平台>.devToolsInstallPath` 指定（此时也可只写这一个字段，不必写 `appid` 等凭据）。uni-app x 的开发者工具由所选的 HBuilder SDK 启动。
 - `autoGenerate` 已废弃，无需配置。
 
 完整文档见 [uni-helper.js.org/unh](https://uni-helper.js.org/unh)。

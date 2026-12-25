@@ -174,12 +174,12 @@ describe('从 cac 入口到子进程', () => {
       expect(mocks.sync).toHaveBeenLastCalledWith('uni', ['build', '-p', 'mp-weixin', '--mode', 'mp-weixin'], expect.anything())
     })
 
-    it('将解析后的平台、去色后的输出目录和开关传给开发者工具', async () => {
+    it('将解析后的平台、去色后的输出目录和配置传给开发者工具', async () => {
       config.mpDevTools = { open: true }
       const outputDir = path.join(dir, 'dist/dev/mp-weixin')
       output = `运行方式：打开 微信开发者工具, 导入 \x1B[32m${outputDir}\x1B[39m 运行。\n  ready in 200ms.\n`
       await run('dev', 'wx')
-      expect(mocks.openMPDevtools).toHaveBeenCalledExactlyOnceWith('mp-weixin', outputDir, { open: true })
+      expect(mocks.openMPDevtools).toHaveBeenCalledExactlyOnceWith('mp-weixin', outputDir, config)
     })
 
     it('省略平台时使用 h5，含空格和空字符串的参数保持边界，敏感值仅在回显中隐藏', async () => {
