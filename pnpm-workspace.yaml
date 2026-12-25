@@ -5,6 +5,7 @@ minimumReleaseAgeExclude:
 
 trustPolicy: off
 shellEmulator: true
+ignoreWorkspaceRootCheck: true
 
 packages:
   - playground/uni-app
