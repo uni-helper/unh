@@ -76,6 +76,43 @@ describe('自动打开小程序开发者工具', () => {
     })
   })
 
+  it('mpDevTools.devToolsInstallPath 优先于 deploy 中的同名字段', async () => {
+    await openMPDevtools('mp-weixin', 'dist/dev/mp-weixin', {
+      mpDevTools: { open: true, devToolsInstallPath: '/mpdevtools/devtools.app' },
+      deploy: {
+        'mp-weixin': { devToolsInstallPath: '/deploy/devtools.app' },
+      },
+    })
+    expect(mocks.open).toHaveBeenCalledWith({
+      platform: 'mp-weixin',
+      cwd,
+      configFile: false,
+      config: expect.objectContaining({
+        'mp-weixin': {
+          devToolsInstallPath: '/mpdevtools/devtools.app',
+          projectPath: 'dist/dev/mp-weixin',
+        },
+      }),
+    })
+  })
+
+  it('只配置 mpDevTools.devToolsInstallPath（不配 deploy）也能传给 SDK', async () => {
+    await openMPDevtools('mp-weixin', 'dist/dev/mp-weixin', {
+      mpDevTools: { open: true, devToolsInstallPath: '/mpdevtools/devtools.app' },
+    })
+    expect(mocks.open).toHaveBeenCalledWith({
+      platform: 'mp-weixin',
+      cwd,
+      configFile: false,
+      config: expect.objectContaining({
+        'mp-weixin': {
+          devToolsInstallPath: '/mpdevtools/devtools.app',
+          projectPath: 'dist/dev/mp-weixin',
+        },
+      }),
+    })
+  })
+
   it('未配置 deploy 时补齐平台 projectPath 为本次输出目录并调用 open', async () => {
     await openMPDevtools('mp-weixin', 'dist/dev/mp-weixin', { mpDevTools: { open: true } })
     expect(mocks.loadConfig).toHaveBeenCalledWith({}, cwd, { configFile: false })

@@ -91,15 +91,15 @@ describe('openMPDevtools 与真实 @uni-helper/deploy 联动（不 mock SDK）',
     expect(mocks.logger.error).not.toHaveBeenCalled()
   })
 
-  it('deploy 只写 devToolsInstallPath（含旧的 build projectPath）时，覆盖为 dev 目录且不校验 appid/toolId', async () => {
+  it('mpDevTools.devToolsInstallPath 优先于 deploy 同名字段（含旧的 build projectPath），且不校验 appid/toolId', async () => {
     const projectDir = makeProject()
     vi.spyOn(process, 'cwd').mockReturnValue(projectDir)
 
     await openMPDevtools('mp-alipay', 'dist/dev/mp-alipay', {
-      mpDevTools: { open: true },
+      mpDevTools: { open: true, devToolsInstallPath: '/custom/mpdevtools-ide' },
       deploy: {
         'mp-alipay': {
-          devToolsInstallPath: '/custom/mini-ide',
+          devToolsInstallPath: '/custom/deploy-ide',
           projectPath: 'dist/build/mp-alipay',
         },
       },
@@ -110,7 +110,28 @@ describe('openMPDevtools 与真实 @uni-helper/deploy 联动（不 mock SDK）',
         event: 'startIde',
         payload: {
           project: resolve(projectDir, 'dist/dev/mp-alipay'),
-          appPath: '/custom/mini-ide',
+          appPath: '/custom/mpdevtools-ide',
+        },
+      },
+    ])
+    expect(mocks.logger.warn).not.toHaveBeenCalled()
+    expect(mocks.logger.error).not.toHaveBeenCalled()
+  })
+
+  it('只配 mpDevTools.devToolsInstallPath 不配 deploy 时也能透传给 minidev 的 appPath', async () => {
+    const projectDir = makeProject()
+    vi.spyOn(process, 'cwd').mockReturnValue(projectDir)
+
+    await openMPDevtools('mp-alipay', 'dist/dev/mp-alipay', {
+      mpDevTools: { open: true, devToolsInstallPath: '/custom/only-mpdevtools-ide' },
+    })
+
+    expect(readEvents(projectDir)).toEqual([
+      {
+        event: 'startIde',
+        payload: {
+          project: resolve(projectDir, 'dist/dev/mp-alipay'),
+          appPath: '/custom/only-mpdevtools-ide',
         },
       },
     ])

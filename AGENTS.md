@@ -73,7 +73,7 @@ CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu / m
 - **HBuilder V 与 HBuilder X 的 CLI 差异集中在 `hbuilder/`。** 两者的 `launch` / `publish` 参数基本一致，但 HBuilder X 启动前要先执行 `cli open`，Web 发行用 `publish web`（HBuilder V 用 `publish h5`），并且默认内置浏览器不需要自动注入 `--browser`。CLI 路径按 SDK 分别探测：HBuilder V 用 `HBUILDERV_HOME` 和 `bin/cli`、`bin/cli.cmd`，HBuilder X 用 `HX_HOME` 和 `cli`、安装目录下的 `cli.exe`；Linux 仅允许显式配置 HBuilder X CLI。HBuilder X 无头模式（5.36+）由 CLI 同目录的 `startup.ini` 控制（`[General]` 段 `HBUILDERX_CLI_HEADLESS=true`），修改后需重启 HBuilder X，且与 UI 模式互斥；`headless: false` 会移除该项，未配置不改动已有文件；Linux CLI 本身即无头，无需配置。
 - **部署 SDK 是动态 import 的**（`handleDeployCommand` 与 `openMPDevtools` 里 `await import('@uni-helper/deploy')`），别把它挪到文件顶层，否则每个 `unh dev` 都要加载二维码相关依赖。部署失败走 `process.exitCode = 1`，不抛异常。
 - **`loadEnv` 里 `mode === 'local'` 直接抛错**，这是 dotenv 的模式名冲突，不是 bug。
-- **`openMPDevtools`** 要求 `mpDevTools.open` 为真且当前平台以 `mp` 开头。自动打开和提示列表均排除只支持上传和预览的 `mp-jd`。它先调 SDK 的 `loadConfig` 读取 `deploy` 字段与环境变量，再把本次 dev 输出目录写进对应平台的 `projectPath`（覆盖平台级配置），然后调 `open({ configFile: false, ... })`；SDK 的 `open` 走 `ci.init('open')`，只加载打开工具本身需要的依赖，不要求 `deploy.<平台>` 配置或上传凭据。`open` 失败不 reject 而是返回 `success: false`，需检查返回结果并打 warn。
+- **`openMPDevtools`** 要求 `mpDevTools.open` 为真且当前平台以 `mp` 开头。自动打开和提示列表均排除只支持上传和预览的 `mp-jd`。它先调 SDK 的 `loadConfig` 读取 `deploy` 字段与环境变量，再把本次 dev 输出目录写进对应平台的 `projectPath`（覆盖平台级配置），并按 `mpDevTools.devToolsInstallPath` 优先、`deploy.<平台>.devToolsInstallPath` 兜底写入 `devToolsInstallPath`，然后调 `open({ configFile: false, ... })`；SDK 的 `open` 走 `ci.init('open')`，只加载打开工具本身需要的依赖，不要求 `deploy.<平台>` 配置或上传凭据。`open` 失败不 reject 而是返回 `success: false`，需检查返回结果并打 warn。
 
 ## Conventions
 

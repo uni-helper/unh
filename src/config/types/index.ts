@@ -216,10 +216,16 @@ export interface UniHelperConfig {
     /**
      * 是否在 `unh dev` 就绪后自动打开小程序开发者工具
      * 复用 `@uni-helper/deploy` 的 `open` 能力，产物目录自动使用本次 dev 的输出目录；
-     * 无需配置上传私钥或平台凭据，`devToolsInstallPath` 可通过 `deploy` 字段选用
+     * 无需配置上传私钥或平台凭据
      * @default false
      */
     open?: boolean
+    /**
+     * 开发者工具安装路径（macOS 微信、百度填 `.app` 所在目录）
+     * 支持 `mp-weixin`、`mp-alipay`、`mp-dingtalk`、`mp-baidu`，`mp-toutiao` 由 `tt-ide-cli` 自行查找
+     * @default 不设置时回退到 `deploy.<平台>.devToolsInstallPath`，再未配置则由平台工具默认探测
+     */
+    devToolsInstallPath?: string
   }
   /**
    * uni-app x 配置
@@ -227,7 +233,7 @@ export interface UniHelperConfig {
    */
   uniappx?: boolean | UniAppXConfig
   /**
-   * 小程序部署配置，供 `unh deploy` 使用；启用 `mpDevTools.open` 时也可选用其中的 `devToolsInstallPath` 等字段，无需填写上传凭据。
+   * 小程序部署配置，供 `unh deploy` 使用；启用 `mpDevTools.open` 时其中的 `devToolsInstallPath` 也可作为工具路径兜底（推荐用 `mpDevTools.devToolsInstallPath`）。
    *
    * @example
    * ```ts
