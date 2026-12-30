@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import process from 'node:process'
 import { sync } from 'cross-spawn'
 import { yellow } from 'kolorist'
@@ -68,17 +69,36 @@ export function preGenerateConfigFiles(platform: string): void {
   }
 
   // @uni-helper/uni-env 在模块导入时读取 UNI_PLATFORM，必须在子进程加载插件前设置；
-  // h5:ssr 要按 h5 预生成，否则 pages.json 里会写出非法的 `#ifdef H5:SSR`
+  // h5:ssr 要按 h5 预生成，否则 pages.json 里会写出非法的 `#ifdef H5:SSR`。
+  // UNI_OUTPUT_DIR 指向独立临时子目录：uni-mp-vite 在 config 钩子中会直接清空
+  // UNI_OUTPUT_DIR，不隔离会误删 dist/dev 或 dist/build 的现有产物；多嵌套一层 dist
+  // 让 ../.sourcemap、../cache 等按上级目录推导的路径也落在临时目录内。
   const { platform: uniPlatform } = resolveUniPlatform(platform)
-  const { status, stderr, error } = sync(
-    process.execPath,
-    ['--input-type=module', '-e', PREGENERATE_SCRIPT],
-    {
-      cwd: process.cwd(),
-      stdio: 'pipe',
-      env: Object.assign({}, process.env, { UNI_PLATFORM: uniPlatform }),
-    },
-  )
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unh-pregen-'))
+  let result: ReturnType<typeof sync>
+  try {
+    result = sync(
+      process.execPath,
+      ['--input-type=module', '-e', PREGENERATE_SCRIPT],
+      {
+        cwd: process.cwd(),
+        stdio: 'pipe',
+        env: Object.assign({}, process.env, {
+          UNI_PLATFORM: uniPlatform,
+          UNI_OUTPUT_DIR: path.join(tempDir, 'dist', uniPlatform),
+        }),
+      },
+    )
+  }
+  finally {
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+    }
+    catch {
+      // 临时目录清理失败不影响主命令
+    }
+  }
+  const { status, stderr, error } = result
 
   // 占位文件没被插件覆盖就删掉：留着会让 uni 拿着空 manifest 继续跑，问题更难发现
   const placeholderLeft = createdManifestPlaceholder

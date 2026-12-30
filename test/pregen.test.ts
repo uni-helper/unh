@@ -45,6 +45,7 @@ describe('preGenerateConfigFiles', () => {
     cwdSpy.mockRestore()
     fs.rmSync(cwd, { recursive: true, force: true })
     delete process.env.UNI_INPUT_DIR
+    delete process.env.UNI_OUTPUT_DIR
   })
 
   it('未安装 vite 或任何配置生成插件时应跳过预生成', () => {
@@ -84,6 +85,73 @@ describe('preGenerateConfigFiles', () => {
     expect(syncMock).toHaveBeenCalledTimes(1)
     const [, , options] = syncMock.mock.calls[0]!
     expect(options!.env).toMatchObject({ UNI_PLATFORM: 'h5' })
+  })
+
+  describe('输出目录隔离', () => {
+    it('子进程 UNI_OUTPUT_DIR 指向独立不存在的临时目录，不覆盖也不触碰 dev/build 产物', () => {
+      const devDir = path.join(cwd, 'dist/dev/mp-weixin')
+      const buildDir = path.join(cwd, 'dist/build/mp-weixin')
+      fs.mkdirSync(devDir, { recursive: true })
+      fs.mkdirSync(buildDir, { recursive: true })
+      fs.writeFileSync(path.join(devDir, 'app.json'), '{"dev":true}')
+      fs.writeFileSync(path.join(buildDir, 'app.json'), '{"build":true}')
+      process.env.UNI_OUTPUT_DIR = devDir
+
+      let childOutputDir = ''
+      let tempRoot = ''
+      syncMock.mockImplementation((_command, _args, options) => {
+        childOutputDir = options!.env.UNI_OUTPUT_DIR
+        tempRoot = path.resolve(childOutputDir, '../..')
+        // 模拟 uni 在 config 钩子中清空 UNI_OUTPUT_DIR 及其派生缓存目录
+        expect(fs.existsSync(childOutputDir)).toBe(false)
+        fs.mkdirSync(path.join(childOutputDir, '../.sourcemap'), { recursive: true })
+        fs.writeFileSync(path.join(childOutputDir, '../.sourcemap/app.js.map'), '')
+        return { status: 0, stderr: null, error: undefined }
+      })
+
+      preGenerateConfigFiles('mp-weixin')
+
+      expect(childOutputDir).not.toBe(devDir)
+      expect(path.relative(os.tmpdir(), childOutputDir).startsWith('..')).toBe(false)
+      expect(path.relative(cwd, childOutputDir).startsWith('..')).toBe(true)
+      expect(fs.existsSync(tempRoot)).toBe(false)
+      expect(fs.readFileSync(path.join(devDir, 'app.json'), 'utf8')).toBe('{"dev":true}')
+      expect(fs.readFileSync(path.join(buildDir, 'app.json'), 'utf8')).toBe('{"build":true}')
+    })
+
+    it('并发调用时每次使用不同的临时目录', () => {
+      const outputDirs = new Set<string>()
+      syncMock.mockImplementation((_command, _args, options) => {
+        outputDirs.add(options!.env.UNI_OUTPUT_DIR)
+        return { status: 0, stderr: null, error: undefined }
+      })
+
+      preGenerateConfigFiles('mp-weixin')
+      preGenerateConfigFiles('mp-weixin')
+
+      expect(outputDirs.size).toBe(2)
+    })
+
+    it('预生成失败或抛错时也会清理临时目录', () => {
+      isPackageExistsMock.mockImplementation(pkg => pkg === '@uni-helper/vite-plugin-uni-pages')
+      const tempRoots: string[] = []
+      syncMock.mockImplementationOnce((_command, _args, options) => {
+        tempRoots.push(path.resolve(options!.env.UNI_OUTPUT_DIR, '../..'))
+        return { status: 1, stderr: 'boom', error: undefined }
+      })
+      syncMock.mockImplementationOnce((_command, _args, options) => {
+        tempRoots.push(path.resolve(options!.env.UNI_OUTPUT_DIR, '../..'))
+        throw new Error('spawn failed')
+      })
+
+      preGenerateConfigFiles('mp-weixin')
+      expect(() => preGenerateConfigFiles('mp-weixin')).toThrow('spawn failed')
+
+      expect(tempRoots).toHaveLength(2)
+      for (const dir of tempRoots) {
+        expect(fs.existsSync(dir)).toBe(false)
+      }
+    })
   })
 
   it('预生成失败时应警告但不抛错', () => {
