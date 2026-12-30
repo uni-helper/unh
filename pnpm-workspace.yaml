@@ -1,3 +1,5 @@
+ignoreWorkspaceRootCheck: true
+
 minimumReleaseAgeExclude:
   - dotenv@18.0.10
   - '@uni-helper/plugin-uni@0.1.2'
@@ -5,7 +7,6 @@ minimumReleaseAgeExclude:
 
 trustPolicy: off
 shellEmulator: true
-ignoreWorkspaceRootCheck: true
 
 packages:
   - playground/uni-app
