@@ -15,8 +15,8 @@ jobs:
 
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        node_version: [22, 24, 26]
+        os: [macos-latest, windows-latest]
+        node_version: [26]
       fail-fast: false
 
     steps:

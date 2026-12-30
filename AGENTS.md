@@ -35,7 +35,7 @@ pnpm -C playground/uni-app-x run build       # uni-app x 示例：unh build，�
 pnpm release                           # bumpp：升版本 + commit + tag + push（维护者用）
 ```
 
-CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 ubuntu / macos / windows × Node.js 22 / 24 / 26，依次跑 `build` → `lint` → `test` → `typecheck`。
+CI（`.github/workflows/ci.yml`）只有一个 `test` job，矩阵是 macos / windows × Node.js 26，依次跑 `build` → `lint` → `test` → `typecheck`。
 
 ## Architecture
 
