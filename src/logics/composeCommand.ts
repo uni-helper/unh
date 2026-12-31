@@ -1,15 +1,18 @@
 import type { BuildPhase } from '@/cli/types'
 import process from 'node:process'
-import { sync } from 'cross-spawn'
+import { spawnSync } from 'cross-spawn'
 import { resolveUniPlatform } from './platform'
+
+const SENSITIVE_OPTION_PATTERN = /^--[\w.-]*(?:private[-_]?key|token|secret|password)$/i
 
 export function runPkg(name: string) {
   const [manager, version] = (process.env.npm_config_user_agent ?? '').split(' ', 1)[0].split('/')
-  const pkg = manager === 'yarn' && version?.startsWith('1.') ? name : `${name}@latest`
-  const [command, ...args] = manager === 'pnpm' || manager === 'yarn'
+  const isYarn1 = manager === 'yarn' && Boolean(version?.startsWith('1.'))
+  const pkg = `${name}@latest`
+  const [command, ...args] = manager === 'pnpm' || (manager === 'yarn' && !isYarn1)
     ? [manager, 'dlx', pkg]
     : manager === 'bun' ? ['bun', 'x', pkg] : ['npx', pkg]
-  const result = sync(command, args, { stdio: 'inherit' })
+  const result = spawnSync(command, args, { stdio: 'inherit' })
   if (result.error)
     throw new Error(`Error executing command: ${result.error.message}`)
   if (result.status !== 0) {
@@ -31,10 +34,14 @@ export function formatCommand(cliPath: string, args: string[]): string {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     const [name] = arg.split('=', 1)
-    if (/^--(?:private[-_]?key|token|secret|[\w.-]*password)$/i.test(name)) {
+    if (SENSITIVE_OPTION_PATTERN.test(name)) {
       if (arg === name) {
-        display.push(name, '***')
-        i++
+        display.push(name)
+        const next = args[i + 1]
+        if (next !== undefined && !next.startsWith('-')) {
+          display.push('***')
+          i++
+        }
       }
       else {
         display.push(`${name}=***`)

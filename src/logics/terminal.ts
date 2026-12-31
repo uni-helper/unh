@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from 'node:util'
 import { bold, cyan, gray, green } from 'kolorist'
 import { getPackageInfoSync } from 'local-pkg'
-import { HBUILDER_SKIP_OUTPUTS } from '../constants/terminal'
+import { HBUILDER_SKIP_OUTPUTS, TERMINAL_DEV_FLAG, TERMINAL_SKIP_OUTPUTS } from '../constants/terminal'
 import { formatTime12Hour } from '../utils/date'
 import { createLineProcessor, HBUILDER_LOG_PREFIX, HBUILDER_READY_PATTERN } from './hbuilder/output'
 
@@ -26,19 +26,55 @@ function formatHmrUpdate(): string {
   return `${gray(formatTime12Hour())} ${cyan(bold('[vite]'))} ${green('hmr update')}\n`
 }
 
-export function formatUniDevOutput(output: string, onOutputDir: (dir: string) => void): string {
-  if (output.includes('Watching for changes'))
-    return formatHmrUpdate()
+const UNI_RUN_PROMPT_PATTERN = /运行方式：打开 (.+), 导入 (.+) 运行。/
+const UNI_READY_PATTERN = /ready in (.+)/
 
-  const match = output.match(/运行方式：打开 (.+), 导入 (.+) 运行。\n.*ready in (.+)\n/)
-  if (!match)
-    return output
+/**
+ * 普通 uni-app 的 dev 输出处理：逐行过滤编译提示、跨 chunk 拼接，
+ * 识别运行方式和 ready in 后回调输出目录并通知就绪。
+ */
+export function createUniDevOutputProcessor(
+  onOutputDir: (dir: string) => void,
+  onReady?: () => void,
+) {
+  let devtools: string | undefined
+  let outputDir: string | undefined
+  let rawOutputDir: string | undefined
 
-  const [, devtools, outputDir, readyTime] = match
-  const packageInfo = getPackageInfoSync('@dcloudio/vite-plugin-uni')
-  const version = packageInfo?.packageJson['uni-app']?.compilerVersion
-  onOutputDir(stripVTControlCharacters(outputDir))
-  return formatDevOutputBlock(version, devtools, outputDir, readyTime)
+  return createLineProcessor((rawLine, plain) => {
+    if (plain.includes(TERMINAL_DEV_FLAG))
+      onReady?.()
+
+    if (TERMINAL_SKIP_OUTPUTS.some(skip => plain.includes(skip)))
+      return null
+
+    if (plain.includes('Watching for changes'))
+      return formatHmrUpdate()
+
+    const runPromptMatch = rawLine.match(UNI_RUN_PROMPT_PATTERN)
+    if (runPromptMatch) {
+      devtools = runPromptMatch[1]
+      rawOutputDir = runPromptMatch[2]
+      outputDir = stripVTControlCharacters(runPromptMatch[2])
+      return null
+    }
+
+    const readyMatch = plain.match(UNI_READY_PATTERN)
+    if (readyMatch && devtools && outputDir && rawOutputDir) {
+      const tool = devtools
+      const dir = outputDir
+      const displayDir = rawOutputDir
+      devtools = undefined
+      outputDir = undefined
+      rawOutputDir = undefined
+      const packageInfo = getPackageInfoSync('@dcloudio/vite-plugin-uni')
+      const version = packageInfo?.packageJson['uni-app']?.compilerVersion
+      onOutputDir(dir)
+      return formatDevOutputBlock(version, tool, displayDir, readyMatch[1].trim())
+    }
+
+    return rawLine
+  }, false)
 }
 
 const HBUILDER_VERSION_PATTERN = /^HBuilder Version: (.+)$/

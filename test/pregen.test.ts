@@ -17,7 +17,7 @@ const { syncMock, isPackageExistsMock } = vi.hoisted(() => ({
 }))
 
 vi.mock('cross-spawn', () => ({
-  sync: syncMock,
+  spawnSync: syncMock,
 }))
 
 vi.mock('local-pkg', () => ({
@@ -84,7 +84,18 @@ describe('preGenerateConfigFiles', () => {
 
     expect(syncMock).toHaveBeenCalledTimes(1)
     const [, , options] = syncMock.mock.calls[0]!
-    expect(options!.env).toMatchObject({ UNI_PLATFORM: 'h5' })
+    expect(options!.env).toMatchObject({ UNI_PLATFORM: 'h5', UNH_PREGEN_COMMAND: 'build', UNH_PREGEN_MODE: 'production' })
+  })
+
+  it('应向预生成子进程传递实际的 command 与 mode', () => {
+    preGenerateConfigFiles('mp-weixin', 'dev', 'staging')
+
+    const [, , options] = syncMock.mock.calls[0]!
+    expect(options!.env).toMatchObject({
+      UNI_PLATFORM: 'mp-weixin',
+      UNH_PREGEN_COMMAND: 'serve',
+      UNH_PREGEN_MODE: 'staging',
+    })
   })
 
   describe('输出目录隔离', () => {

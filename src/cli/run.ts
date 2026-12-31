@@ -1,7 +1,7 @@
 import process from 'node:process'
 import { cac } from 'cac'
 import { DEPLOY_ACTION_HINTS, DEPLOY_PLATFORMS } from '@/constants'
-import { assertEsmProject, getRawOptions, resolveUniAppXProjectPath, runPkg } from '@/logics'
+import { getRawOptions, resolveUniAppXProjectPath, runPkg } from '@/logics'
 import { logger } from '@/utils/log'
 import { version } from '../../package.json'
 import { customHelp, handleCompileCommand, handleDeployCommand, handlePlatformCommand } from './commands'
@@ -19,8 +19,6 @@ export async function runCli(argv: string[]): Promise<void> {
     process.exitCode = 1
     return
   }
-
-  assertEsmProject()
 
   const context = { config, uniAppX, projectPath }
   const cli = cac('unh')
@@ -42,7 +40,7 @@ export async function runCli(argv: string[]): Promise<void> {
         if (uniAppX && platform && argv[3] !== platform) {
           throw new Error('请将平台名紧跟在 dev 或 build 后面，例如 unh dev h5 --mode uat')
         }
-        return handleCompileCommand(name, context, platform, options, getRawOptions(argv, platform))
+        return handleCompileCommand(name, context, platform, options, getRawOptions(argv, platform, options))
       })
   }
 
@@ -63,5 +61,16 @@ export async function runCli(argv: string[]): Promise<void> {
 
   // cac 默认不会等待异步 action，显式等待才能把 hook 异常交给入口处理。
   cli.parse(argv, { run: false })
+  if (!cli.matchedCommand) {
+    if (cli.options.help || cli.options.version)
+      return
+    if (cli.args.length > 0) {
+      logger.error(`未知命令: ${cli.args[0]}，运行 unh --help 查看可用命令`)
+      process.exitCode = 1
+      return
+    }
+    cli.outputHelp()
+    return
+  }
   await cli.runMatchedCommand()
 }

@@ -6,12 +6,16 @@ export const HBUILDER_LOG_PREFIX = /^\d{1,2}:\d{2}:\d{2}(?:\.\d{1,3})? /
 export const HBUILDER_READY_PATTERN = /^\s*ready in (\d+(?:\.\d+)?\s*(?:ms|s)\.?)\s*$/
 
 /** stdout 和 stderr 各自保留未完成的行，退出时再处理末尾无换行的内容。 */
-export function createLineProcessor(processLine: (raw: string, plain: string) => string | null) {
+export function createLineProcessor(
+  processLine: (raw: string, plain: string) => string | null,
+  stripPrefix = true,
+) {
   let pending = ''
 
   function consume(raw: string): string {
     const line = raw.replace(/\r$/, '')
-    const plain = stripVTControlCharacters(line).replace(HBUILDER_LOG_PREFIX, '')
+    const stripped = stripVTControlCharacters(line)
+    const plain = stripPrefix ? stripped.replace(HBUILDER_LOG_PREFIX, '') : stripped
     const output = processLine(line, plain)
     if (output === null)
       return ''

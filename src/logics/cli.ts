@@ -1,54 +1,95 @@
+import type { Buffer } from 'node:buffer'
 import process from 'node:process'
-import { spawn, sync } from 'cross-spawn'
-import { TERMINAL_DEV_FLAG, TERMINAL_SKIP_OUTPUTS } from '@/constants/terminal'
-import { formatUniDevOutput } from './terminal'
+import { StringDecoder } from 'node:string_decoder'
+import { spawn, spawnSync } from 'cross-spawn'
+import { createUniDevOutputProcessor } from './terminal'
 
 function uniOptions<T extends 'pipe' | 'inherit'>(stdio: T) {
+  const env: NodeJS.ProcessEnv = { ...process.env, UNI_HBUILDERX_LANGID: 'zh-CN', FORCE_COLOR: '1' }
+  delete env.NO_COLOR
   return {
     stdio,
     cwd: process.cwd(),
-    env: Object.assign({}, process.env, { FORCE_COLOR: true, UNI_HBUILDERX_LANGID: 'zh-CN' }),
+    env,
   }
 }
 
 /**
  * 执行 uni 开发命令。
  *
- * 输出包含 `ready in` 时 resolve。子进程在启动完成前退出或启动失败时 reject。
+ * 首次输出 `ready in` 时触发 `onStarted` 并在其完成后 resolve；
+ * `onStarted` 抛错时终止子进程并 reject；子进程在启动完成前退出或启动失败时 reject。
  */
-export function executeUniCommandOnDev(args: string[], onOutputDir: (dir: string) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    let settled = false
-    const settle = (error?: Error) => {
-      if (settled)
-        return
-      settled = true
-      if (error)
-        reject(error)
-      else
-        resolve()
-    }
+export function executeUniCommandOnDev(
+  args: string[],
+  onOutputDir: (dir: string) => void,
+  onStarted?: () => void | Promise<void>,
+): Promise<void> {
+  const { promise, resolve, reject } = Promise.withResolvers<void>()
+  let settled = false
+  let started = false
+  const settle = (error?: Error) => {
+    if (settled)
+      return
+    settled = true
+    if (error)
+      reject(error)
+    else
+      resolve()
+  }
 
-    const child = spawn('uni', args, uniOptions('pipe'))
-    const { stdout, stderr } = child
-    stdout.on('data', (data) => {
-      const output = data.toString()
-      if (output.includes(TERMINAL_DEV_FLAG))
-        settle()
-      if (!TERMINAL_SKIP_OUTPUTS.some(skip => output.includes(skip)))
-        process.stdout.write(formatUniDevOutput(output, onOutputDir))
-    })
-    stderr.on('data', data => process.stderr.write(data.toString()))
-    child.on('error', error => settle(error))
-    child.on('close', (code, signal) => {
-      if (settled)
-        return
-      const reason = signal ? `信号: ${signal}` : `退出码: ${code ?? 'unknown'}`
-      settle(new Error(`uni 命令在启动完成前退出（${reason}）`))
-    })
-    stdout.on('error', error => settle(error))
-    stderr.on('error', error => settle(error))
+  const child = spawn('uni', args, uniOptions('pipe'))
+  const { stdout, stderr } = child
+  const stdoutDecoder = new StringDecoder('utf8')
+  const stderrDecoder = new StringDecoder('utf8')
+
+  function triggerStarted() {
+    if (started)
+      return
+    started = true
+    Promise.resolve()
+      .then(() => onStarted?.())
+      .then(
+        () => settle(),
+        (error) => {
+          child.kill?.()
+          settle(error instanceof Error ? error : new Error(String(error)))
+        },
+      )
+  }
+
+  const processor = createUniDevOutputProcessor(onOutputDir, triggerStarted)
+
+  stdout.on('data', (data: Buffer) => {
+    const formatted = processor.process(stdoutDecoder.write(data))
+    if (formatted)
+      process.stdout.write(formatted)
   })
+  stderr.on('data', (data: Buffer) => {
+    const text = stderrDecoder.write(data)
+    if (text)
+      process.stderr.write(text)
+  })
+  child.on('error', error => settle(error))
+  child.on('close', (code, signal) => {
+    const stdoutTail = processor.process(stdoutDecoder.end()) + processor.flush()
+    if (stdoutTail)
+      process.stdout.write(stdoutTail)
+    const stderrTail = stderrDecoder.end()
+    if (stderrTail)
+      process.stderr.write(stderrTail)
+
+    if (started) {
+      if (settled && (signal || (code !== null && code !== 0)))
+        process.exitCode = code || 1
+      return
+    }
+    const reason = signal ? `信号: ${signal}` : `退出码: ${code ?? 'unknown'}`
+    settle(new Error(`uni 命令在启动完成前退出（${reason}）`))
+  })
+  stdout.on('error', error => settle(error))
+  stderr.on('error', error => settle(error))
+  return promise
 }
 
 /**
@@ -57,7 +98,7 @@ export function executeUniCommandOnDev(args: string[], onOutputDir: (dir: string
  * 命令启动失败、被信号终止或以非零状态退出时抛出错误。
  */
 export function executeUniCommandOnBuild(args: string[]) {
-  const result = sync('uni', args, uniOptions('inherit'))
+  const result = spawnSync('uni', args, uniOptions('inherit'))
   if (result.error)
     throw result.error
   if (result.status !== 0) {
@@ -66,12 +107,22 @@ export function executeUniCommandOnBuild(args: string[]) {
   }
 }
 
+function isBooleanFlag(arg: string, options?: Record<string, any>): boolean {
+  if (arg.startsWith('--no-'))
+    return true
+  if (!options)
+    return false
+  const rawName = arg.replace(/^-+/, '')
+  const camelName = rawName.replace(/-([a-z])/g, (_, char: string) => char.toUpperCase())
+  return typeof options[rawName] === 'boolean' || typeof options[camelName] === 'boolean'
+}
+
 /**
  * 从原始 argv 中移除命令名和平台位置参数，保留其余参数。
  *
- * 选项可以写在平台之前或之后。扫描时跳过选项的值，避免把与平台同名的选项值删除。
+ * 选项可以写在平台之前或之后。扫描时跳过带值选项的值，避免把与平台同名的选项值删除。
  */
-export function getRawOptions(argv: string[], platform?: string): string[] {
+export function getRawOptions(argv: string[], platform?: string, options?: Record<string, any>): string[] {
   const args = argv.slice(3)
   if (!platform)
     return args
@@ -89,7 +140,7 @@ export function getRawOptions(argv: string[], platform?: string): string[] {
     if (arg.startsWith('-')) {
       result.push(arg)
       const next = args[i + 1]
-      if (!arg.includes('=') && next !== undefined && !next.startsWith('-')) {
+      if (!arg.includes('=') && !isBooleanFlag(arg, options) && next !== undefined && !next.startsWith('-')) {
         result.push(next)
         i++
       }
