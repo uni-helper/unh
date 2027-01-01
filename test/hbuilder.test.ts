@@ -201,8 +201,7 @@ describe('resolveHBuilderCliPath', () => {
     state.platform = 'windows'
     const expected = 'C:/Program Files/HBuilder V/bin/cli.cmd'
     state.findSoftware.mockImplementation((name: string) =>
-      name === 'HBuilder V' ? 'C:\\Program Files\\HBuilder V' : null,
-    )
+      name === 'HBuilder V' ? 'C:\\Program Files\\HBuilder V' : null)
     state.existsSync.mockImplementation(p => p === expected)
 
     expect(resolveHBuilderCliPath()).toBe(expected)
@@ -278,8 +277,7 @@ describe('resolveHBuilderCliPath', () => {
   it('hbuilder-x 在 Windows 通过注册表查找安装目录并拼接 cli.exe', () => {
     state.platform = 'windows'
     state.findSoftware.mockImplementation((name: string) =>
-      name === 'HBuilderX' ? 'C:\\Program Files\\HBuilderX' : null,
-    )
+      name === 'HBuilderX' ? 'C:\\Program Files\\HBuilderX' : null)
     state.existsSync.mockImplementation(p => p === 'C:/Program Files/HBuilderX/cli.exe')
 
     expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe('C:/Program Files/HBuilderX/cli.exe')
@@ -289,8 +287,7 @@ describe('resolveHBuilderCliPath', () => {
     state.platform = 'windows'
     vi.stubEnv('PATH', '.\\HBuilderX;C:\\other;"D:\\HBuilder X"')
     state.existsSync.mockImplementation((p: string) =>
-      p === 'C:/other/cli.exe' || p === 'D:/HBuilder X/cli.exe' || p === 'D:/HBuilder X/HBuilderX.exe',
-    )
+      p === 'C:/other/cli.exe' || p === 'D:/HBuilder X/cli.exe' || p === 'D:/HBuilder X/HBuilderX.exe')
     expect(resolveHBuilderCliPath(undefined, 'hbuilder-x')).toBe('D:/HBuilder X/cli.exe')
     expect(state.findSoftware).not.toHaveBeenCalled()
   })
@@ -1130,14 +1127,12 @@ describe('runHBuilderDev / runHBuilderBuild', () => {
   it('web 平台名与 h5 使用同一组产物入口判断更新', () => {
     const file = path.join('/project', 'unpackage/dist/build/web/index.html')
     state.statSync.mockImplementation((p: string) =>
-      p === file ? { isFile: () => true, size: 1, mtimeMs: 1 } : undefined,
-    )
+      p === file ? { isFile: () => true, size: 1, mtimeMs: 1 } : undefined)
     const changed = watchBuildOutput('/project', 'web')
     expect(changed()).toBe(false)
 
     state.statSync.mockImplementation((p: string) =>
-      p === file ? { isFile: () => true, size: 1, mtimeMs: 2 } : undefined,
-    )
+      p === file ? { isFile: () => true, size: 1, mtimeMs: 2 } : undefined)
     expect(changed()).toBe(true)
   })
 })

@@ -1,7 +1,10 @@
+import type { Buffer } from 'node:buffer'
+import type { SpawnSyncReturns } from 'node:child_process'
+import type { BuildPhase } from '@/cli/types'
 import fs from 'node:fs'
 import os from 'node:os'
 import process from 'node:process'
-import { sync } from 'cross-spawn'
+import { spawnSync } from 'cross-spawn'
 import { yellow } from 'kolorist'
 import { isPackageExists } from 'local-pkg'
 import path from 'pathe'
@@ -15,8 +18,11 @@ import { resolveUniPlatform } from './platform'
  * 中把真实的 pages.json、manifest.json、uni-pages.d.ts 写入磁盘。
  */
 const PREGENERATE_SCRIPT = `
+import process from 'node:process'
 import { resolveConfig } from 'vite'
-await resolveConfig({ root: process.cwd(), logLevel: 'silent' }, 'build', 'production')
+const command = process.env.UNH_PREGEN_COMMAND === 'serve' ? 'serve' : 'build'
+const mode = process.env.UNH_PREGEN_MODE || (command === 'serve' ? 'development' : 'production')
+await resolveConfig({ root: process.cwd(), logLevel: 'silent' }, command, mode)
 // uni 编译器插件导入后会留下常驻句柄，必须显式退出
 process.exit(0)
 `
@@ -42,7 +48,11 @@ function resolveManifestPath(): string {
  * 加载阶段补一个占位文件（1 个空页面），会导致 uni 误判，因此先在子进程
  * 中执行一次配置解析，将真实配置写入磁盘后再执行 uni 命令。
  */
-export function preGenerateConfigFiles(platform: string): void {
+export function preGenerateConfigFiles(
+  platform: string,
+  command: BuildPhase = 'build',
+  mode?: string,
+): void {
   const hasPagesPlugin = isPackageExists('@uni-helper/vite-plugin-uni-pages')
   const hasManifestPlugin = isPackageExists('@uni-helper/vite-plugin-uni-manifest')
 
@@ -74,10 +84,12 @@ export function preGenerateConfigFiles(platform: string): void {
   // UNI_OUTPUT_DIR，不隔离会误删 dist/dev 或 dist/build 的现有产物；多嵌套一层 dist
   // 让 ../.sourcemap、../cache 等按上级目录推导的路径也落在临时目录内。
   const { platform: uniPlatform } = resolveUniPlatform(platform)
+  const viteCommand = command === 'dev' ? 'serve' : 'build'
+  const viteMode = mode || (viteCommand === 'serve' ? 'development' : 'production')
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unh-pregen-'))
-  let result: ReturnType<typeof sync>
+  let result: SpawnSyncReturns<Buffer>
   try {
-    result = sync(
+    result = spawnSync(
       process.execPath,
       ['--input-type=module', '-e', PREGENERATE_SCRIPT],
       {
@@ -86,6 +98,8 @@ export function preGenerateConfigFiles(platform: string): void {
         env: Object.assign({}, process.env, {
           UNI_PLATFORM: uniPlatform,
           UNI_OUTPUT_DIR: path.join(tempDir, 'dist', uniPlatform),
+          UNH_PREGEN_COMMAND: viteCommand,
+          UNH_PREGEN_MODE: viteMode,
         }),
       },
     )

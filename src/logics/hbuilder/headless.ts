@@ -56,8 +56,7 @@ function removeHeadlessOption(content: string): string | undefined {
 
   const [, sectionEnd] = getSectionRange(lines, sectionIndex)
   const remaining = lines.filter((line, index) =>
-    index <= sectionIndex || index >= sectionEnd || !HEADLESS_KEY.test(line.trim()),
-  )
+    index <= sectionIndex || index >= sectionEnd || !HEADLESS_KEY.test(line.trim()))
   if (remaining.length === lines.length)
     return content
 

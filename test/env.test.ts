@@ -63,4 +63,14 @@ interface ImportMetaEnv {
     expect(loadEnv('h5', 'uat', { root, prefixes: [], dts })).toBeUndefined()
     expect(fs.existsSync(dts)).toBe(false)
   })
+
+  it('带前缀变量可引用无前缀变量，且不会把无前缀变量泄漏到结果或 process.env', () => {
+    vi.stubEnv('UNH_INTERNAL_HOST', undefined)
+    vi.stubEnv('VITE_UNH_ENDPOINT', undefined)
+    fs.writeFileSync(path.join(root, '.env'), 'UNH_INTERNAL_HOST=api.example.com\nVITE_UNH_ENDPOINT=https://$UNH_INTERNAL_HOST/v1')
+    const data = loadEnv('h5', 'development', { root, dts: false })
+    expect(data).toEqual({ VITE_UNH_ENDPOINT: 'https://api.example.com/v1' })
+    expect(process.env.VITE_UNH_ENDPOINT).toBe('https://api.example.com/v1')
+    expect(process.env.UNH_INTERNAL_HOST).toBeUndefined()
+  })
 })

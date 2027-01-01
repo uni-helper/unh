@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   assertEsmProject: vi.fn(),
 }))
 
-vi.mock('cross-spawn', () => ({ spawn: mocks.spawn, sync: mocks.sync }))
+vi.mock('cross-spawn', () => ({ spawn: mocks.spawn, spawnSync: mocks.sync }))
 vi.mock('../src/logics/devtools', () => ({ openMPDevtools: mocks.openMPDevtools }))
 vi.mock('local-pkg', () => ({
   getPackageInfoSync: () => undefined,
@@ -53,7 +53,11 @@ describe('从 cac 入口到子进程', () => {
     mocks.loadConfig.mockResolvedValue({ config })
     output = '项目 demo 编译成功。\n'
     mocks.spawn.mockImplementation((_, args: string[]) => {
-      const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() })
+      const child = Object.assign(new EventEmitter(), {
+        stdout: new EventEmitter(),
+        stderr: new EventEmitter(),
+        kill: vi.fn(),
+      })
       queueMicrotask(() => {
         if (!['open', 'project'].includes(args[0]))
           child.stdout.emit('data', Buffer.from(output))
@@ -86,7 +90,7 @@ describe('从 cac 入口到子进程', () => {
 
   it.each([
     ['pnpm/12.0.0 node/v26', 'pnpm', ['dlx', '@create-uni/info@latest']],
-    ['yarn/1.22', 'yarn', ['dlx', '@create-uni/info']],
+    ['yarn/1.22', 'npx', ['@create-uni/info@latest']],
     ['yarn/4.0', 'yarn', ['dlx', '@create-uni/info@latest']],
     ['bun/1.0', 'bun', ['x', '@create-uni/info@latest']],
     [undefined, 'npx', ['@create-uni/info@latest']],
@@ -94,6 +98,17 @@ describe('从 cac 入口到子进程', () => {
     vi.stubEnv('npm_config_user_agent', agent)
     await run('info')
     expect(mocks.sync).toHaveBeenCalledWith(command, args, { stdio: 'inherit' })
+  })
+
+  it('无参数时输出帮助信息，未知子命令报错并置非零退出码', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    await run()
+    expect(info).toHaveBeenCalledWith(expect.stringContaining('用法:'))
+    expect(process.exitCode).toBeUndefined()
+
+    await run('bulid')
+    expect(mocks.loggerError).toHaveBeenCalledWith(expect.stringContaining('未知命令: bulid'))
+    expect(process.exitCode).toBe(1)
   })
 
   describe('普通 uni-app', () => {
@@ -114,21 +129,28 @@ describe('从 cac 入口到子进程', () => {
     })
 
     it('dev 先预生成，解析别名并原样透传选项，就绪后只触发一次后置钩子', async () => {
+      vi.stubEnv('NO_COLOR', '1')
       output = 'ready in 100ms.\n'
       config.env = { root: dir, dts: false, intoProcess: false }
       fs.writeFileSync(path.join(dir, '.env.development'), 'VITE_UNH_STAGE=dev')
       await run('dev', 'wx', '--host', 'localhost')
       expect(mocks.assertEsmProject).toHaveBeenCalledOnce()
       expect(mocks.sync).toHaveBeenCalledWith(process.execPath, expect.any(Array), expect.objectContaining({
-        env: expect.objectContaining({ UNI_PLATFORM: 'mp-weixin' }),
+        env: expect.objectContaining({
+          UNI_PLATFORM: 'mp-weixin',
+          UNH_PREGEN_COMMAND: 'serve',
+          UNH_PREGEN_MODE: 'development',
+        }),
       }))
       expect(mocks.sync).toHaveBeenCalledBefore(hooks.dev)
       expect(hooks.dev).toHaveBeenCalledBefore(mocks.spawn)
+      const spawnOptions = mocks.spawn.mock.calls[0][2]
       expect(mocks.spawn).toHaveBeenCalledWith('uni', ['dev', '-p', 'mp-weixin', '--host', 'localhost'], expect.objectContaining({
         cwd: dir,
         stdio: 'pipe',
-        env: expect.objectContaining({ FORCE_COLOR: true, UNI_HBUILDERX_LANGID: 'zh-CN' }),
+        env: expect.objectContaining({ FORCE_COLOR: '1', UNI_HBUILDERX_LANGID: 'zh-CN' }),
       }))
+      expect(spawnOptions.env.NO_COLOR).toBeUndefined()
       mocks.spawn.mock.results[0].value.stdout.emit('data', Buffer.from(output))
       expect(hooks.onDevAfter).toHaveBeenCalledOnce()
       expect(hooks.onDevAfter).toHaveBeenCalledWith({
@@ -136,6 +158,37 @@ describe('从 cac 入口到子进程', () => {
         options: expect.objectContaining({ host: 'localhost' }),
         envData: { VITE_UNH_STAGE: 'dev' },
       })
+    })
+
+    it('onDevAfter 抛错时终止 uni dev 子进程并向入口抛错', async () => {
+      const child = Object.assign(new EventEmitter(), {
+        stdout: new EventEmitter(),
+        stderr: new EventEmitter(),
+        kill: vi.fn(),
+      })
+      mocks.spawn.mockImplementationOnce(() => {
+        queueMicrotask(() => child.stdout.emit('data', Buffer.from('ready in 100ms.\n')))
+        return child
+      })
+      hooks.onDevAfter.mockRejectedValueOnce(new Error('后置钩子失败'))
+      await expect(run('dev', 'wx')).rejects.toThrow('后置钩子失败')
+      expect(child.kill).toHaveBeenCalledOnce()
+    })
+
+    it('uni dev 在就绪后异常退出时传播非零退出码', async () => {
+      const child = Object.assign(new EventEmitter(), {
+        stdout: new EventEmitter(),
+        stderr: new EventEmitter(),
+        kill: vi.fn(),
+      })
+      mocks.spawn.mockImplementationOnce(() => {
+        queueMicrotask(() => child.stdout.emit('data', Buffer.from('ready in 100ms.\n')))
+        return child
+      })
+      await run('dev', 'wx')
+      expect(process.exitCode).toBeUndefined()
+      child.emit('close', 1, null)
+      expect(process.exitCode).toBe(1)
     })
 
     it('uni 子进程启动失败时把错误传回入口，不执行就绪钩子', async () => {
@@ -172,6 +225,19 @@ describe('从 cac 入口到子进程', () => {
     it('平台位置参数与选项值相同时只删除位置参数', async () => {
       await run('build', '--mode', 'mp-weixin', 'mp-weixin')
       expect(mocks.sync).toHaveBeenLastCalledWith('uni', ['build', '-p', 'mp-weixin', '--mode', 'mp-weixin'], expect.anything())
+    })
+
+    it('布尔选项写在平台前时不会把平台当成选项值保留', async () => {
+      await run('build', '--no-minify', 'mp-weixin')
+      expect(mocks.sync).toHaveBeenLastCalledWith('uni', ['build', '-p', 'mp-weixin', '--no-minify'], expect.anything())
+    })
+
+    it('普通 uni-app 缺少 mode 值时报错，重复传入时取最后一个', async () => {
+      await expect(run('build', 'h5', '--mode')).rejects.toThrow('缺少模式名')
+      await run('build', 'h5', '--mode', 'dev', '--mode', 'uat')
+      expect(mocks.sync).toHaveBeenCalledWith(process.execPath, expect.any(Array), expect.objectContaining({
+        env: expect.objectContaining({ UNH_PREGEN_COMMAND: 'build', UNH_PREGEN_MODE: 'uat' }),
+      }))
     })
 
     it('将解析后的平台、去色后的输出目录和配置传给开发者工具', async () => {
@@ -325,10 +391,10 @@ describe('从 cac 入口到子进程', () => {
     const platforms = table.mock.calls[0][0]
     expect(platforms.map((p: { 平台: string }) => p.平台)).toEqual(['app-android', 'app-ios', 'app-harmony', 'h5', 'mp-weixin', 'h5:ssr'])
     expect(platforms.at(-1).描述).toContain('仅支持 build')
-    expect(mocks.assertEsmProject).toHaveBeenCalledOnce()
+    expect(mocks.assertEsmProject).not.toHaveBeenCalled()
     config.uniappx = undefined
     await run('platform')
-    expect(mocks.assertEsmProject).toHaveBeenCalledTimes(2)
+    expect(mocks.assertEsmProject).not.toHaveBeenCalled()
     expect(table.mock.calls[1][0]).toContainEqual(expect.objectContaining({ 平台: 'mp-alipay' }))
   })
 

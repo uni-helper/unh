@@ -2,7 +2,7 @@
   "name": "@uni-helper/unh",
   "type": "module",
   "version": "0.7.6",
-  "packageManager": "pnpm@12.18.0",
+  "packageManager": "pnpm@12.31.0",
   "description": "@uni-helper提供的cli封装工具",
   "author": "FliPPeDround <flippedround@qq.com>",
   "license": "MIT",
@@ -61,7 +61,6 @@
   },
   "devDependencies": {
     "@antfu/eslint-config": "catalog:cli",
-    "@types/cross-spawn": "catalog:types",
     "@types/node": "catalog:types",
     "bumpp": "catalog:cli",
     "eslint": "catalog:cli",

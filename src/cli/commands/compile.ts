@@ -3,6 +3,7 @@ import type { UniAppXSDK } from '@/config/types'
 import type { Platform } from '@/constants'
 import process from 'node:process'
 import {
+  assertEsmProject,
   composeHBuilderArgs,
   composeUniArgs,
   ensureHBuilderHeadless,
@@ -22,6 +23,16 @@ import {
 import { openMPDevtools } from '@/logics/devtools'
 import { logger } from '@/utils/log'
 
+function resolveMode(command: BuildPhase, options: Record<string, any>): string {
+  const raw = options.mode ?? options.m
+  if (raw === undefined)
+    return command === 'dev' ? 'development' : 'production'
+  const value = Array.isArray(raw) ? raw.at(-1) : raw
+  if (typeof value !== 'string' || !value)
+    throw new Error('--mode / -m 缺少模式名')
+  return value
+}
+
 export async function handleCompileCommand(
   command: BuildPhase,
   { config, uniAppX, projectPath }: CliContext,
@@ -29,6 +40,8 @@ export async function handleCompileCommand(
   options: Record<string, any>,
   rawArgs: string[],
 ): Promise<void> {
+  assertEsmProject()
+
   const target = input || config.platform?.default || 'h5'
   let platform = resolvePlatformAlias(target, config.platform?.alias) as Platform
   let hbuilder: { sdk: UniAppXSDK, cliPath: string, projectPath: string, args: string[] } | undefined
@@ -53,11 +66,11 @@ export async function handleCompileCommand(
     }
   }
 
-  const mode = options.m || options.mode || (command === 'dev' ? 'development' : 'production')
+  const mode = resolveMode(command, options)
   const envData = config.env ? loadEnv(platform, mode, config.env) : undefined
   const args = hbuilder?.args ?? composeUniArgs(command, platform, rawArgs)
   console.log(`> ${formatCommand(hbuilder?.cliPath ?? 'uni', args)} \n`)
-  preGenerateConfigFiles(platform)
+  preGenerateConfigFiles(platform, command, mode)
 
   await config.hooks?.[command]?.({ platform, options, envData })
   const afterKey = command === 'dev' ? 'onDevAfter' : 'onBuildAfter'
@@ -78,7 +91,8 @@ export async function handleCompileCommand(
       return
   }
   else if (command === 'dev') {
-    await executeUniCommandOnDev(args, dir => void openMPDevtools(platform, dir, config))
+    await executeUniCommandOnDev(args, dir => void openMPDevtools(platform, dir, config), after)
+    return
   }
   else {
     executeUniCommandOnBuild(args)

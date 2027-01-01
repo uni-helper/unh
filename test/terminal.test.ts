@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from 'node:util'
 import { cyan, green } from 'kolorist'
-import { describe, expect, it } from 'vitest'
-import { createHBuilderDevOutputProcessor } from '../src/logics/terminal'
+import { describe, expect, it, vi } from 'vitest'
+import { createHBuilderDevOutputProcessor, createUniDevOutputProcessor } from '../src/logics/terminal'
 
 function run(chunks: string[]) {
   const processor = createHBuilderDevOutputProcessor()
@@ -87,5 +87,35 @@ describe('createHBuilderDevOutputProcessor', () => {
     expect(plain).toContain('ready in 100ms.')
     expect(plain).toContain('最后一行\n')
     expect(plain).not.toContain('编译成功')
+  })
+})
+
+describe('createUniDevOutputProcessor', () => {
+  it('支持跨 chunk 拆分以及与跳过提示混在同一 chunk 中输出', () => {
+    const onOutputDir = vi.fn()
+    const onReady = vi.fn()
+    const processor = createUniDevOutputProcessor(onOutputDir, onReady)
+    const chunks = [
+      '正在编译中...\n运行方式：打开 微信开发者工具, 导入 \x1B[32mdist/dev/mp-weixin\x1B[39m ',
+      '运行。\n  rea',
+      'dy in 350ms.\n',
+    ]
+    const output = chunks.map(chunk => processor.process(chunk)).join('') + processor.flush()
+    const plain = stripVTControlCharacters(output)
+
+    expect(onOutputDir).toHaveBeenCalledOnce()
+    expect(onOutputDir).toHaveBeenCalledWith('dist/dev/mp-weixin')
+    expect(onReady).toHaveBeenCalledOnce()
+    expect(plain).not.toContain('正在编译中...')
+    expect(plain).toContain('dev output directory:')
+    expect(plain).toContain('微信开发者工具:')
+    expect(plain).toContain('dist/dev/mp-weixin')
+    expect(plain).toContain('ready in 350ms.')
+  })
+
+  it('将 Watching for changes 重写为 hmr update', () => {
+    const processor = createUniDevOutputProcessor(vi.fn())
+    const plain = stripVTControlCharacters(processor.process('Watching for changes\n') + processor.flush())
+    expect(plain).toContain('[vite] hmr update')
   })
 })

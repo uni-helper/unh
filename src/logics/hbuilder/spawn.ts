@@ -64,7 +64,12 @@ export function spawnHBuilder(cliPath: string, args: string[], options: SpawnOpt
     const flushStdout = forward('stdout')
     const flushStderr = forward('stderr')
     const stop = () => child.kill()
-    options.signal?.addEventListener('abort', stop, { once: true })
+    if (options.signal?.aborted) {
+      stop()
+    }
+    else {
+      options.signal?.addEventListener('abort', stop, { once: true })
+    }
 
     let finished = false
     function finish(code: number | null, signal: NodeJS.Signals | null, error?: Error) {

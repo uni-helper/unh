@@ -1,5 +1,6 @@
 import type { UniHelperConfig } from '@/config'
 import fs from 'node:fs'
+import process from 'node:process'
 import { config } from 'dotenv'
 import { expand } from 'dotenv-expand'
 import { bold, red } from 'kolorist'
@@ -42,17 +43,28 @@ export function loadEnv(platform: string, mode: string, envConfig: EnvConfig) {
   if (!prefixes?.length)
     return
 
-  // 后读的文件覆盖前面的同名变量，展开引用前先按前缀筛选。
+  // 后读的文件覆盖前面的同名变量；先在隔离副本中全量展开变量引用，再按前缀筛选。
   const files = ['.env', '.env.local', `.env.${mode}`, `.env.${mode}.local`]
     .map(file => path.join(root, usePlatformDir ? platform : '', file))
     .filter(isFile)
   const { parsed } = config({ path: files, processEnv: {}, override: true, quiet: true })
-  const entries = Object.entries(parsed ?? {}).filter(([key]) => prefixes.some(prefix => key.startsWith(prefix)))
-  const { parsed: env } = expand({
-    parsed: Object.fromEntries(entries),
-    processEnv: intoProcess ? undefined : {},
+  const expandTarget: Record<string, string> = intoProcess
+    ? Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+    : {}
+  const { parsed: expanded } = expand({
+    parsed: parsed ?? {},
+    processEnv: expandTarget,
   })
-  if (env && dts !== false)
+  const env = Object.fromEntries(
+    Object.entries(expanded ?? {}).filter(([key]) => prefixes.some(prefix => key.startsWith(prefix))),
+  )
+  if (intoProcess) {
+    for (const [key, value] of Object.entries(env)) {
+      if (process.env[key] === undefined)
+        process.env[key] = value
+    }
+  }
+  if (dts !== false)
     generateEnvTypes(dts, env)
   return env
 }

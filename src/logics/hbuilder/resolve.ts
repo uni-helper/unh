@@ -59,8 +59,7 @@ const CLI_SPECS: Record<UniAppXSDK, HBuilderCliSpec> = {
 function getMacCliCandidates(spec: HBuilderCliSpec): string[] {
   const appDirs = ['/Applications', path.join(os.homedir(), 'Applications')]
   return appDirs.flatMap(dir =>
-    spec.macAppNames.map(appName => path.join(dir, `${appName}.app`, ...spec.macCliSuffix)),
-  )
+    spec.macAppNames.map(appName => path.join(dir, `${appName}.app`, ...spec.macCliSuffix)))
 }
 
 // cli.cmd / cli.exe 是通用名称，只接受同目录下带有对应编辑器主程序的脚本，不试运行 PATH 中的陌生命令。
@@ -90,8 +89,7 @@ function getWindowsCliCandidates(spec: HBuilderCliSpec): string[] {
     .filter((installPath): installPath is string => Boolean(installPath))
 
   return [...new Set(installPaths)].map(installPath =>
-    path.join(installPath, ...spec.windowsInstallCli),
-  )
+    path.join(installPath, ...spec.windowsInstallCli))
 }
 
 /**

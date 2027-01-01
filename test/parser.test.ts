@@ -95,6 +95,26 @@ describe('formatCommand', () => {
     expect(formatCommand('cli', args)).toBe('cli --privateKey *** --privatekey=*** --password=*** --browser Edge')
     expect(args).toEqual(copy)
   })
+
+  it('支持带前缀的敏感选项，不误脱敏路径选项和后续标志', () => {
+    const args = [
+      '--accessToken',
+      'tok',
+      '--clientSecret=sec',
+      '--weixinPrivateKey',
+      'key',
+      '--privateKeyPath',
+      '/path/to/key',
+      '--token',
+      '--mode',
+      'uat',
+      '--secret',
+    ]
+    expect(formatCommand('cli', args)).toBe(
+      'cli --accessToken *** --clientSecret=*** --weixinPrivateKey *** --privateKeyPath /path/to/key --token --mode uat --secret',
+    )
+  })
+
   it('含空格的参数加引号', () => {
     expect(formatCommand('/Applications/HBuilder V/cli', ['launch', 'web', '--project', '/Users/a b/project']))
       .toBe('"/Applications/HBuilder V/cli" launch web --project "/Users/a b/project"')

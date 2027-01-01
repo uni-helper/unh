@@ -1,9 +1,7 @@
 ignoreWorkspaceRootCheck: true
 
 minimumReleaseAgeExclude:
-  - dotenv@18.0.10
-  - '@uni-helper/plugin-uni@0.1.2'
-  - '@uni-helper/deploy@0.4.0'
+  - '@uni-helper/*'
 
 trustPolicy: off
 shellEmulator: true
@@ -19,29 +17,28 @@ allowBuilds:
 # 主包依赖，版本统一在这里改
 catalog:
   '@uni-helper/deploy': ^0.4.0
-  cac: ^7.1.0
+  cac: ^7.1.1
   consola: ^3.4.2
-  cross-spawn: ^7.0.6
+  cross-spawn: ^8.0.0
   dotenv: ^18.0.10
   dotenv-expand: ^1000.0.0
   kolorist: ^1.8.0
   local-pkg: ^2.0.0
   pathe: ^2.0.3
-  std-env: ^3.10.0
+  std-env: ^4.3.0
   unconfig: ^7.5.0
 
 catalogs:
   cli:
-    '@antfu/eslint-config': ^10.0.0
+    '@antfu/eslint-config': ^11.0.0
     bumpp: ^12.3.0
-    eslint: ^10.14.0
-    tsdown: ^0.23.7
+    eslint: ^10.17.0
+    tsdown: ^0.23.13
     typescript: ^6.0.3
   testing:
-    vitest: ^3.2.7
+    vitest: ^5.1.2
   types:
-    '@types/cross-spawn': ^6.0.6
-    '@types/node': ^26.6.6
+    '@types/node': ^26.6.12
   # playground 整套 uni-app 依赖：@dcloudio/* 必须用同一份快照，
   # vue、@vue/runtime-core、vite 也跟着编译器版本走，所以单独放一个 catalog
   uni-app:
@@ -68,14 +65,14 @@ catalogs:
     '@dcloudio/vite-plugin-uni': 3.0.0-4070620250821001
     '@mini-types/alipay': ^3.0.14
     '@uni-helper/plugin-uni': ^0.1.2
-    '@uni-helper/uni-types': ^1.5.0
-    '@uni-helper/vite-plugin-uni-manifest': ^0.7.0
-    '@uni-helper/vite-plugin-uni-pages': ^0.6.2
+    '@uni-helper/uni-types': ^1.6.0
+    '@uni-helper/vite-plugin-uni-manifest': ^0.8.0
+    '@uni-helper/vite-plugin-uni-pages': ^0.8.0
     '@vue/runtime-core': ~3.4.38
     '@vue/tsconfig': ^0.9.1
-    miniprogram-api-typings: ^5.3.1
+    miniprogram-api-typings: ^5.3.2
     sass: 1.64.2
     vite: ^5.4.21
     vue: ~3.4.38
     vue-i18n: ~9.6.2
-    vue-tsc: ^3.3.14
+    vue-tsc: ^3.4.5
